@@ -232,7 +232,7 @@ function vUnsub(token){
   return `<div class="panel" style="padding:24px;max-width:520px;margin:30px auto">${v.state === 'loading' ? '<p>One moment…</p>'
     : v.state === 'ask' ? `<h1>Stop ${esc(v.label)} emails?</h1><p class="muted">You'll still see these in the app. Security emails, like password resets, always go out.</p><button class="btn" data-act="unsubgo" data-k="${esc(token)}">Turn off ${esc(v.label)} emails</button>`
     : v.state === 'done' ? `<h1>Done</h1><p class="muted">You won't get ${esc(v.label)} emails anymore. You can turn them back on any time in Profile, Notifications.</p><a class="btn ghost" href="#/home">Go to Pocket</a>`
-    : `<h1>That link didn't work</h1><p class="muted">${esc(v.msg)}</p><a class="btn ghost" href="#/settings">Email settings</a>`}</div>`;
+    : `<h1>That link didn't work</h1><p class="muted">${esc(v.msg)}</p><a class="btn ghost" href="#/settings/notifications">Email settings</a>`}</div>`;
 }
 
 /* ---------- actions for the items above ---------- */

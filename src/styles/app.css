@@ -285,3 +285,7 @@ textarea.input{resize:vertical; min-height:84px}
 .goalbar{height:8px;border-radius:5px;background:var(--line);overflow:hidden;margin:8px 0 6px}
 .goalbar>div{height:100%;background:var(--gain);border-radius:5px}
 .post .bar button.on{color:var(--blue)}
+
+/* Item 124: the four settings tabs fit on a phone */
+.settabs{gap:16px; justify-content:space-between}
+@media (max-width:430px){ .settabs{gap:10px} .settabs a{font-size:14px} }

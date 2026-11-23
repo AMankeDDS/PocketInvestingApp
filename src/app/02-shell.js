@@ -31,7 +31,7 @@ function navScroll(){
 }
 function navLabel(h){
   const parts = String(h || '').replace(/^#\/?/, '').split('/'), n = parts[0] || 'home', a = parts[1] ? decodeURIComponent(parts[1]) : '';
-  const name = { home:'Home', explore:'Explore', feed:'Feed', portfolio:'Portfolio', groups:'Groups', inbox:'Approvals', notifications:'Notifications', markets:'Search', security:'Two-step sign-in', statements:'Statements', documents:'Documents', help:'Help', alerts:'Price alerts', badges:'Badges', settings:'Notification settings', digest:'Weekly recap', admin:'Beta admin', metrics:'Pilot metrics', demo:'Demo controls', open:'Open your account' }[n];
+  const name = { home:'Home', explore:'Explore', feed:'Feed', portfolio:'Portfolio', groups:'Groups', inbox:'Approvals', notifications:'Notifications', markets:'Search', security:'Two-step sign-in', statements:'Statements', documents:'Documents', help:'Help', alerts:'Price alerts', badges:'Badges', settings:'Settings', digest:'Weekly recap', admin:'Beta admin', metrics:'Pilot metrics', demo:'Demo controls', open:'Open your account' }[n];
   if (n === 'stock') return a || 'Stock';
   if (n === 'group'){ const g = typeof Store !== 'undefined' && Store.get('groups', a); return g ? g.name : 'Group'; }
   if (n === 'u') return a === Store.myPid ? 'Profile' : (Store.displayName(a) || 'Profile');
@@ -115,7 +115,7 @@ function render(){
     case 'terms': html = vLegal('terms'); break;
     case 'privacy': html = vLegal('privacy'); break;
     case 'admin': html = vAdmin(); break;
-    case 'settings': html = vNotifySettings(); break;
+    case 'settings': html = vSettings(r.a); break;
     case 'invite': html = vInvite(r.a, r.b); break;
     case 'ref': html = vRef(r.a); break;
     case 'signup': try { if (r.a) sessionStorage.setItem('pi_invite_code', r.a); } catch(e){} html = Store.signedIn ? vHome() : vOnboard(); break;
@@ -139,6 +139,7 @@ function render(){
   /* Item 109: toggle buttons and tabs say which one is selected, for screen readers. */
   $$('.seg button, .chips button, .exchips button', view).forEach(b => { if (!b.hasAttribute('aria-pressed') && !b.getAttribute('role')) b.setAttribute('aria-pressed', b.classList.contains('on') ? 'true' : 'false'); });
   $$('nav.tabs a', view).forEach(t => { if (t.classList.contains('on')) t.setAttribute('aria-current', 'page'); });
+  { const t = view.querySelector('nav.settabs a.on'); if (t && t.scrollIntoView) try { t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch(e){} }
   if (demoVals) for (const [id, v] of Object.entries(demoVals)){ const e = document.getElementById(id); if (e) e.value = v; }
   $$('[data-draft]', view).forEach(el => { if (ui.drafts[el.dataset.draft] != null) el.value = ui.drafts[el.dataset.draft]; });
   if (ak){ const el = view.querySelector(`[data-draft="${CSS.escape(ak)}"]`); if (el){ el.focus({ preventScroll:true }); try { el.setSelectionRange(sel[0], sel[1]); } catch(e){} } }

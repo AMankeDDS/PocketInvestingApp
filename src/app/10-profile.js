@@ -103,34 +103,11 @@ function vProfile(pid){
   ${Store.site.realMoney ? '<section class="block"><header><h2>Track record</h2></header><div class="panel empty">Track record starts with your first real trade.</div></section>' : trackRecord('investor', pid)}
   ${self && !Store.site.demoSite ? leaderCard(pid) + referralCard() : ''}
   ${outlookRecordCard(pid)}
-  ${self ? securityActivity() + blockedList() : ''}
-  ${self ? `<section class="block"><header><h2>Practice tools</h2></header><div class="list">
-      <a class="row" href="#/alerts"><div class="grow"><b>Price alerts</b><div class="small muted">Get notified when a stock crosses a price or makes a big move</div></div><span class="muted">›</span></a>
-      ${Store.site.realMoney ? '' : `<div class="row"><div class="grow"><b>Start over</b><div class="small muted">Reset your practice account to $100,000. Statements and your track record restart; posts stay.</div></div><button class="btn sm ghost" data-act="startover">Start over</button></div>`}</div></section>` : ''}
-  ${self ? `<section class="block"><header><h2>Account</h2></header><div class="list">
-    ${Store.accountNumber ? `<div class="row"><div class="grow"><b>Account number</b><div class="small muted">Your practice account</div></div><b class="num">${esc(Store.accountNumber)}</b></div>` : ''}
-    <a class="row" href="#/help"><div class="grow"><b>Help</b><div class="small muted">Quick answers about the beta</div></div><span class="muted">›</span></a>
-    <a class="row" href="#/statements"><div class="grow"><b>Statements</b><div class="small muted">Monthly, quarterly and yearly statements, or create one for any period</div></div><span class="muted">›</span></a>
-    <div class="row"><div class="grow"><b>Plan</b><div class="small muted">${Store.isPro() ? 'Pro, $9.99 a month (simulated)' : 'Free: browse, trade, and observe groups'}</div></div>${Store.canWrite ? (Store.isPro() ? `<button class="btn sm ghost" data-act="cancelpro">Cancel Pro</button>` : `<button class="btn sm" data-act="upgrade">Upgrade to Pro</button>`) : ''}</div>
-    <div class="row"><div class="grow"><b>Investing style</b><div class="small muted">Used to suggest groups</div></div>${Store.canWrite ? `<select class="input" style="width:auto;padding:7px 10px;font-size:14px" data-act="setrisk" aria-label="Investing style">${Object.entries(RISK).map(([k, [a]]) => `<option value="${k}" ${p.riskProfile === k ? 'selected' : ''}>${a}</option>`).join('')}</select>` : ''}</div>
-    ${Store.site.realMoney ? `<a class="row" href="#/portfolio"><div class="grow"><b>Brokerage account</b><div class="small muted">${ui.real && ui.real.account ? 'Open: see your balance and statements in Portfolio' : 'Not opened yet: open it from Portfolio, starting at $0'}</div></div><span class="muted">›</span></a>` : ''}
-    <div class="row" ${Store.site.realMoney ? 'hidden' : ''}><div class="grow"><b>Trading account</b><div class="small muted">${Store.site.realPrices ? 'Practice money, real market prices' : 'Simulated'}, with ${usd(Store.START_CASH, 0)} to start</div></div><span class="tag blue">Active</span></div>
-    ${Store.site.realMoney ? '' : `<div class="row"><div class="grow"><b>Brokerage account</b><div class="small muted">Connect through our broker partner, with identity verification</div></div><span class="tag">Coming soon</span></div>`}
-    ${Store.signedIn && !Store.viewing ? `<a class="row" href="#/settings"><div class="grow"><b>Notifications</b><div class="small muted">Phone alerts, what to notify you about, quiet hours</div></div><span class="small">Open</span></a>
-      <a class="row" href="#/saved"><div class="grow"><b>Saved posts</b><div class="small muted">${Store.all('saves').filter(x => x.pid === Store.myPid).length || 'No'} saved post${Store.all('saves').filter(x => x.pid === Store.myPid).length === 1 ? '' : 's'}. Only you can see them.</div></div><span class="muted" aria-hidden="true">›</span></a>
-      <div class="row"><div class="grow"><b>Interests</b><div class="small muted">${myInterests().length ? esc(myInterests().join(', ')) : 'Pick a few to tailor your For you feed'}</div></div>${Store.canWrite ? `<button class="btn sm ghost" data-act="interests">${myInterests().length ? 'Change' : 'Pick'}</button>` : ''}</div>
-      <div class="row"><div class="grow"><b>Goals</b><div class="small muted">${Store.all('goals').filter(g => g.pid === Store.myPid).length ? 'See your progress on Home' : 'Set a savings goal and track it on Home'}</div></div>${Store.canWrite ? '<button class="btn sm ghost" data-act="goal">Add</button>' : ''}</div>
-      <div class="row"><div class="grow"><b>Trade history</b><div class="small muted">Download every trade and fill as a spreadsheet</div></div><a class="btn sm ghost" href="/api/export/trades.csv" download>Download CSV</a></div>
-      <div class="row"><div class="grow"><b>Download my data</b><div class="small muted">Your profile, posts, comments, groups, votes, trades and settings in one file</div></div><button class="btn sm ghost" data-act="mydata">Download</button></div>
-      <div class="row"><div class="grow"><b>Password</b></div><button class="btn sm ghost" data-act="chpw">Change password</button></div>
-      <div class="row"><div class="grow"><b>Appearance</b><div class="small muted">Auto follows your phone's light or dark setting</div></div><div class="seg" style="flex:none">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button class="${themePref() === k ? 'on' : ''}" data-act="theme" data-k="${k}" aria-pressed="${themePref() === k}">${l}</button>`).join('')}</div></div>
-      ${Store.email && !Store.site.demoSite ? `<div class="row" style="flex-wrap:wrap;row-gap:8px"><div class="grow" style="min-width:190px"><b>Email</b><div class="small muted" style="overflow-wrap:anywhere">${Store.email.address ? esc(Store.email.address) + (Store.email.pending ? ', changing to ' + esc(Store.email.pending) + ' (waiting for confirmation)' : Store.email.verified ? ', confirmed' : ', not confirmed yet') : 'Not added yet'}</div></div><div style="display:flex;gap:6px">${Store.email.address && (!Store.email.verified || Store.email.pending) ? '<button class="btn sm ghost" data-act="emailresend">Resend link</button>' : ''}<button class="btn sm ghost" data-act="emailchange">${Store.email.address ? 'Change' : 'Add'}</button></div></div>
-      <div class="row"><div class="grow"><b>Optional emails</b><div class="small muted">Weekly recap and Pocket news. Security emails always go out.</div></div><div class="seg"><button class="${(Store.email.prefs || {}).recap === false ? '' : 'on'}" data-act="emailpref" data-k="1">On</button><button class="${(Store.email.prefs || {}).recap === false ? 'on' : ''}" data-act="emailpref" data-k="0">Off</button></div></div>` : ''}
-      <a class="row" href="#/security"><div class="grow"><b>Two-step sign-in</b><div class="small muted">${Store.twofa ? 'On' : 'Off'}${Store.site.require2fa ? ', required for your brokerage account' : ''} · signed-in devices</div></div><span class="small">${Store.twofa ? 'Manage' : 'Set up'}</span></a>
-      <div class="row"><div class="grow"><b>Signed in as ${esc(Store.username || '')}</b></div><button class="btn sm ghost" data-act="signout">Sign out</button></div>
-      <div class="row"><div class="grow"><b>Delete account</b><div class="small muted">Removes your profile, posts and activity</div></div><button class="btn sm ghost" data-act="delacct" style="color:var(--loss);border-color:var(--loss)">Delete</button></div>` : ''}
-    ${self ? `<div class="row"><div class="grow small muted" data-version>${esc(versionLabel())}</div></div>` : ''}
-    ${Store.all('copies').filter(c => c.from === pid).map(c => `<div class="row"><div class="grow"><b>Copying ${esc(Store.displayName(c.to))}</b><div class="small muted">Each trade asks for your approval</div></div><button class="btn sm ghost" data-act="copystop" data-id="${c.to}">${c.stopPct ? 'Limit ' + c.stopPct + '%' : 'Protect'}</button> <button class="btn sm ghost" data-act="uncopy" data-id="${c.to}">Stop</button></div>`).join('')}
+  ${self ? `<section class="block"><header><h2>Settings</h2></header><div class="list">
+    ${Store.signedIn && !Store.viewing ? SETTINGS_TABS.map(([k, l, d]) => `<a class="row" href="#/settings/${k}"><div class="grow"><b>${l}</b><div class="small muted">${d}</div></div><span class="muted" aria-hidden="true">›</span></a>`).join('') : ''}
+    <a class="row" href="#/help"><div class="grow"><b>Help</b><div class="small muted">Quick answers, investing terms, and how to reach us</div></div><span class="muted" aria-hidden="true">›</span></a>
+    ${Store.signedIn && !Store.viewing ? `<div class="row"><div class="grow"><b>Signed in as ${esc(Store.username || '')}</b></div><button class="btn sm ghost" data-act="signout">Sign out</button></div>` : ''}
+    <div class="row"><div class="grow small muted" data-version>${esc(versionLabel())}</div></div>
   </div></section>` : ''}
   ${top.length ? (() => { const tot = Object.entries(pf.positions || {}).reduce((a, [s, x]) => a + x.shares * Market.price(s), 0) || 1; const sec = {};
       Object.entries(pf.positions || {}).forEach(([s, x]) => { const k = SECTOR[s] || 'Other'; sec[k] = (sec[k] || 0) + x.shares * Market.price(s); });
@@ -140,4 +117,51 @@ function vProfile(pid){
       <section class="block"><header><h2>Top holdings</h2></header><div class="list">${top.map(h => `<a class="row" href="#/stock/${h.s}">${logo(h.s, 'sm')}<div class="grow sym">${h.s}</div><div class="num muted">${(h.v / Store.portfolioValue(pf) * 100).toFixed(1)}% of portfolio</div></a>`).join('')}</div></section>`; })() : ''}
   ${groups.length ? `<section class="block"><header><h2>Groups</h2></header><div class="list">${groups.map(groupRow).join('')}</div></section>` : ''}
   <section class="block"><header><h2>Posts</h2></header><div class="list">${posts.slice(0, ui.feedLimit).map(postCard).join('') || '<div class="empty">No posts yet.</div>'}</div>${posts.length > ui.feedLimit ? '<p style="text-align:center;margin-top:14px"><button class="btn ghost" data-act="more">Show more</button></p>' : ''}</section>`;
+}
+
+/* Item 124: settings on their own page, in four tabs. The tab is part of the address (#/settings/security),
+   so Back from a sub-page lands on the same tab, and email footers can link straight to Notifications. */
+const SETTINGS_TABS = [['account', 'Account', 'Plan, statements, trade history and who you copy'], ['preferences', 'Preferences', 'Investing style, interests, goals, appearance and saved posts'],
+  ['notifications', 'Notifications', 'Phone alerts, emails, price alerts and quiet hours'], ['security', 'Security', 'Email, password, two-step sign-in, your data']];
+function vSettings(tab){
+  if (!Store.signedIn || Store.viewing) return vProfile(Store.myPid);
+  if (!SETTINGS_TABS.some(t => t[0] === tab)) tab = ui.setTab || 'account';
+  ui.setTab = tab;
+  const p = Store.get('profiles', Store.myPid) || {}, me = Store.myPid, real = Store.site.realMoney, W = Store.canWrite;
+  const row = (title, sub, right) => `<div class="row"><div class="grow"><b>${title}</b>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>${right || ''}</div>`;
+  const link = (href, title, sub, right) => `<a class="row" href="${href}"><div class="grow"><b>${title}</b>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>${right || '<span class="muted" aria-hidden="true">›</span>'}</a>`;
+  let body = '';
+  if (tab === 'account') body = `<div class="list">
+    ${row('Plan', Store.isPro() ? 'Pro, $9.99 a month (simulated)' : 'Free: browse, trade, and observe groups', W ? (Store.isPro() ? '<button class="btn sm ghost" data-act="cancelpro">Cancel Pro</button>' : '<button class="btn sm" data-act="upgrade">Upgrade to Pro</button>') : '')}
+    ${Store.accountNumber ? row('Account number', 'Your practice account', `<b class="num">${esc(Store.accountNumber)}</b>`) : ''}
+    ${real ? link('#/portfolio', 'Brokerage account', ui.real && ui.real.account ? 'Open: see your balance and statements in Portfolio' : 'Not opened yet: open it from Portfolio, starting at $0')
+      : row('Practice account', `${Store.site.realPrices ? 'Practice money, real market prices' : 'Simulated'}, with ${usd(Store.START_CASH, 0)} to start`, '<span class="tag blue">Active</span>') + row('Brokerage account', 'Connect through our broker partner, with identity verification', '<span class="tag">Coming soon</span>')}
+    ${link('#/statements', 'Statements', 'Monthly, quarterly and yearly statements, or create one for any period')}
+    ${row('Trade history', 'Download every trade and fill as a spreadsheet', '<a class="btn sm ghost" href="/api/export/trades.csv" download>Download CSV</a>')}
+    ${!real && W ? row('Start over', 'Reset your practice account to $100,000. Statements and your track record restart; posts stay.', '<button class="btn sm ghost" data-act="startover">Start over</button>') : ''}
+  </div>
+  ${(() => { const cs = Store.all('copies').filter(c => c.from === me); return cs.length ? `<section class="block"><header><h2>Investors you copy</h2></header><div class="list">${cs.map(c => row('Copying ' + esc(Store.displayName(c.to)), 'Each trade asks for your approval', `<button class="btn sm ghost" data-act="copystop" data-id="${c.to}">${c.stopPct ? 'Limit ' + c.stopPct + '%' : 'Protect'}</button> <button class="btn sm ghost" data-act="uncopy" data-id="${c.to}">Stop</button>`)).join('')}</div></section>` : ''; })()}`;
+  else if (tab === 'preferences') { const nSaved = Store.all('saves').filter(x => x.pid === me).length, nGoals = Store.all('goals').filter(g => g.pid === me).length;
+    body = `<div class="list">
+    ${row('Investing style', 'Used to suggest groups', W ? `<select class="input" style="width:auto;padding:7px 10px;font-size:14px" data-act="setrisk" aria-label="Investing style">${Object.entries(RISK).map(([k, [a]]) => `<option value="${k}" ${p.riskProfile === k ? 'selected' : ''}>${a}</option>`).join('')}</select>` : '')}
+    ${row('Interests', myInterests().length ? esc(myInterests().join(', ')) : 'Pick a few to tailor your For you feed', W ? `<button class="btn sm ghost" data-act="interests">${myInterests().length ? 'Change' : 'Pick'}</button>` : '')}
+    ${row('Goals', nGoals ? `${nGoals} goal${nGoals === 1 ? '' : 's'}. See your progress on Home.` : 'Set a savings goal and track it on Home', W && nGoals < 3 ? '<button class="btn sm ghost" data-act="goal">Add</button>' : '')}
+    ${row('Appearance', "Auto follows your phone's light or dark setting", `<div class="seg" style="flex:none">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button class="${themePref() === k ? 'on' : ''}" data-act="theme" data-k="${k}" aria-pressed="${themePref() === k}">${l}</button>`).join('')}</div>`)}
+    ${link('#/saved', 'Saved posts', `${nSaved || 'No'} saved post${nSaved === 1 ? '' : 's'}. Only you can see them.`)}
+  </div>`; }
+  else if (tab === 'notifications') body = `<div class="list">${link('#/alerts', 'Price alerts', 'Get notified when a stock crosses a price or makes a big move')}</div>${vNotifySettings(true)}`;
+  else { const E = Store.email;
+    body = `<div class="list">
+    ${E && !Store.site.demoSite ? `<div class="row" style="flex-wrap:wrap;row-gap:8px"><div class="grow" style="min-width:190px"><b>Email</b><div class="small muted" style="overflow-wrap:anywhere">${E.address ? esc(E.address) + (E.pending ? ', changing to ' + esc(E.pending) + ' (waiting for confirmation)' : E.verified ? ', confirmed' : ', not confirmed yet') : 'Not added yet'}</div></div><div style="display:flex;gap:6px">${E.address && (!E.verified || E.pending) ? '<button class="btn sm ghost" data-act="emailresend">Resend link</button>' : ''}<button class="btn sm ghost" data-act="emailchange">${E.address ? 'Change' : 'Add'}</button></div></div>` : ''}
+    ${row('Password', '', '<button class="btn sm ghost" data-act="chpw">Change password</button>')}
+    ${link('#/security', 'Two-step sign-in', `${Store.twofa ? 'On' : 'Off'}${Store.site.require2fa ? ', required for your brokerage account' : ''} · signed-in devices`, `<span class="small">${Store.twofa ? 'Manage' : 'Set up'}</span>`)}
+    ${row('Download my data', 'Your profile, posts, comments, groups, votes, trades and settings in one file', '<button class="btn sm ghost" data-act="mydata">Download</button>')}
+  </div>
+  ${securityActivity()}${blockedList()}
+  <section class="block"><header><h2>Delete account</h2></header><div class="list">${row('Delete account', 'Removes your profile, posts and activity', '<button class="btn sm ghost" data-act="delacct" style="color:var(--loss);border-color:var(--loss)">Delete</button>')}</div></section>`; }
+  return `<div class="pagehead"><div>${backLink('#/u/' + me, 'Profile')}<h1 style="margin-top:6px">Settings</h1></div></div>
+  <nav class="tabs settabs" aria-label="Settings sections">${SETTINGS_TABS.map(([k, l]) => `<a href="#/settings/${k}" class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
+  ${body}
+  <div class="list" style="margin-top:22px">${link('#/help', 'Help', 'Quick answers, investing terms, and how to reach us')}${row('Signed in as ' + esc(Store.username || ''), '', '<button class="btn sm ghost" data-act="signout">Sign out</button>')}
+  <div class="row"><div class="grow small muted" data-version>${esc(versionLabel())}</div></div></div>`;
 }
