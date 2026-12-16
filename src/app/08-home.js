@@ -112,7 +112,8 @@ function homeAcctCard(){
   const big = t => `<div style="font-size:22px;font-weight:700" class="num">${t}</div>`;
   if (!R || R.error) return box(big(R && R.error ? '—' : '…'), '<div class="small muted">View ›</div>');
   if (R.require2fa && !R.twofa) return box(big(usd(0)), '<span class="btn sm">Set up two-step sign-in</span>', '#/security');
-  if (!R.account) return box(big(usd(0)), '<span class="btn sm">Open your account</span>', '#/open');
+  if (!R.account) return isConnectSite() ? box(big(connectStep() > 1 ? 'Step ' + connectStep() + ' of 3' : 'Not connected'), `<span class="btn sm">${connectStep() > 1 ? 'Continue' : 'Connect Alpaca'}</span>`, '#/connect') : box(big(usd(0)), '<span class="btn sm">Open your account</span>', '#/open');
+  if (R.account.status === 'RECONNECT') return box(big('Reconnect needed'), '<span class="btn sm">Reconnect</span>', '#/connect');
   if (R.account.status !== 'ACTIVE') return box(big({ REJECTED:'Not approved', ACTION_REQUIRED:'Action needed', DISABLED:'Account disabled', ACCOUNT_CLOSED:'Account closed' }[R.account.status] || 'Account under review'), '<div class="small muted">View ›</div>');
   const B = R.balances || {}, d = B.lastEquity ? B.equity / B.lastEquity - 1 : 0;
   return box(big(usd(B.equity || 0)), `<div class="num ${sgn(d)}">${pct(d)} today</div><div class="small muted">View account ›</div>`);

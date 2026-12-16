@@ -134,7 +134,8 @@ function vSettings(tab){
   if (tab === 'account') body = `<div class="list">
     ${row('Plan', Store.isPro() ? 'Pro, $9.99 a month (simulated)' : 'Free: browse, trade, and observe groups', W ? (Store.isPro() ? '<button class="btn sm ghost" data-act="cancelpro">Cancel Pro</button>' : '<button class="btn sm" data-act="upgrade">Upgrade to Pro</button>') : '')}
     ${Store.accountNumber ? row('Account number', 'Your practice account', `<b class="num">${esc(Store.accountNumber)}</b>`) : ''}
-    ${real ? link('#/portfolio', 'Brokerage account', ui.real && ui.real.account ? 'Open: see your balance and statements in Portfolio' : 'Not opened yet: open it from Portfolio, starting at $0')
+    ${real ? linkedSettingsRows() : ''}
+    ${real && isConnectSite() ? alpacaSettingsRow() : real ? link('#/portfolio', 'Brokerage account', ui.real && ui.real.account ? 'Open: see your balance and statements in Portfolio' : 'Not opened yet: open it from Portfolio, starting at $0')
       : row('Practice account', `${Store.site.realPrices ? 'Practice money, real market prices' : 'Simulated'}, with ${usd(Store.START_CASH, 0)} to start`, '<span class="tag blue">Active</span>') + row('Brokerage account', 'Connect through our broker partner, with identity verification', '<span class="tag">Coming soon</span>')}
     ${link('#/statements', 'Statements', 'Monthly, quarterly and yearly statements, or create one for any period')}
     ${row('Trade history', 'Download every trade and fill as a spreadsheet', '<a class="btn sm ghost" href="/api/export/trades.csv" download>Download CSV</a>')}

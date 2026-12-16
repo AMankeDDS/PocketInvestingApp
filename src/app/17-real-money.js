@@ -2,7 +2,112 @@
 
 function loadReal(){ if (ui.realLoading) return; ui.realLoading = true; Store.real.summary().then(r => { ui.real = r; ui.realTs = Date.now(); }, e => { ui.real = { error: e.userFacing ? e.message : "Couldn't load your account." }; }).finally(() => { ui.realLoading = false; render(); }); }
 
-function brokerLine(){ return `<p class="hint" style="margin-top:22px">Brokerage services are provided by Alpaca Securities LLC, member FINRA/SIPC. Pocket Investing, Inc. is not a broker-dealer. ${isTestBroker() ? '<b>' + TEST_NOTE + '</b> ' : ''}Investing involves risk, including loss of principal. <span class="muted">[Final wording to be confirmed with Alpaca and counsel.]</span></p>`; }
+function brokerLine(){
+  /* Connect mode: the member's own Alpaca account. */
+  if (Store.site.alpacaConnect) return `<p class="hint" style="margin-top:22px">Your brokerage account is held at Alpaca Securities LLC, member FINRA/SIPC. Pocket Investing, Inc. is not a broker-dealer or investment adviser and is not affiliated with Alpaca. ${isTestBroker() ? '<b>' + TEST_NOTE + '</b> ' : ''}Investing involves risk, including loss of principal.</p>`;
+  return `<p class="hint" style="margin-top:22px">Brokerage services are provided by Alpaca Securities LLC, member FINRA/SIPC. Pocket Investing, Inc. is not a broker-dealer. ${isTestBroker() ? '<b>' + TEST_NOTE + '</b> ' : ''}Investing involves risk, including loss of principal. <span class="muted">[Final wording to be confirmed with Alpaca and counsel.]</span></p>`; }
+
+const ALPACA_APP = 'https://app.alpaca.markets', ALPACA_SIGNUP = 'https://app.alpaca.markets/signup', POCKET_ABOUT = 'https://pocketinvesting.com/site/about.html';
+function isConnectSite(){ return !!(Store.site.realMoney && Store.site.alpacaConnect); }
+function connectPaper(){ const c = Store.site.alpacaConnect; return !!(c && c.env === 'paper'); }
+const extLink = (href, text, cls = '') => `<a ${cls ? `class="${cls}" ` : ''}href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+/* Where the member is in connecting (item 126): 1 open an Alpaca account, 2 get approved, 3 connect. */
+function connectStep(){
+  const F = (ui.real && ui.real.funnel) || {};
+  return F.haveAt ? 3 : F.signupAt ? 2 : 1;
+}
+const connDay = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+function waitingList(){
+  return `<div class="list" style="margin-top:12px">
+    <a class="row" href="#/explore"><div class="grow"><b>Find investors to follow</b><div class="small muted">See what they buy and sell, free</div></div><span class="muted" aria-hidden="true">›</span></a>
+    <a class="row" href="#/groups"><div class="grow"><b>Browse groups and clubs</b><div class="small muted">Find people who invest the way you do</div></div><span class="muted" aria-hidden="true">›</span></a>
+    <a class="row" href="#/feed"><div class="grow"><b>Read the feed</b><div class="small muted">Ideas and trades from the community</div></div><span class="muted" aria-hidden="true">›</span></a></div>`;
+}
+function connectCard(){
+  const step = connectStep(), F = (ui.real && ui.real.funnel) || {};
+  const sub = step === 1 ? 'Pocket works with the brokerage account you already have at Alpaca. Your money stays at Alpaca, you approve every trade Pocket places, and Pocket never sees your Alpaca password.'
+    : step === 2 ? `You opened Alpaca's sign-up on ${connDay(F.signupAt)}. Once Alpaca approves your account, connect it here in about a minute.`
+    : 'Your Alpaca account is ready. Connect it here in about a minute.';
+  return `<div class="panel" style="padding:24px">${step > 1 ? `<span class="tag blue">Step ${step} of 3</span>` : ''}<h2 style="${step > 1 ? 'margin-top:12px' : ''}">${step === 1 ? 'Connect your Alpaca account' : step === 2 ? 'Waiting on Alpaca?' : 'Ready to connect'}</h2><p class="muted">${sub}</p>
+    <a class="btn" href="#/connect">${step === 1 ? 'Connect Alpaca' : 'Continue'}</a>
+    ${step === 1 ? `<p class="hint" style="margin:14px 0 0">No Alpaca account yet? <a href="#/connect">We'll walk you through opening one</a>.</p>` : ''}</div>
+    <section class="block"><header><h2>While you wait</h2></header>${waitingList()}</section>`;
+}
+/* The disclosure Alpaca requires on the screen where members connect (Alpaca Connect terms). */
+function alpacaDisclosure(){
+  return `<div class="panel" style="padding:18px;background:var(--blue-soft);border-color:color-mix(in srgb, var(--blue) 35%, var(--line))" role="note" aria-labelledby="ad-h"><h3 id="ad-h" style="margin:0 0 6px">Authorize Pocket Investing</h3>
+    <p style="margin:0">By allowing Pocket Investing to access your Alpaca account, you are granting Pocket Investing access to your account information and authorization to place transactions in your account at your direction. Alpaca does not warrant or guarantee that Pocket Investing will work as advertised or expected. Before authorizing, ${extLink(POCKET_ABOUT, 'learn more about Pocket Investing')}.</p></div>`;
+}
+const CONNECT_RESULT = {
+  ok: ['Your Alpaca account is connected', "You'll see your balance and holdings in Portfolio, and you can trade from Pocket.", 'blue'],
+  viewonly: ['Connected with view-only access', "Pocket can see your account but can't place trades. To trade from Pocket, connect again and allow trading.", 'ember'],
+  denied: ['Nothing was connected', "You canceled on Alpaca's page. Connect again whenever you're ready.", ''],
+  expired: ['That connection link expired', 'Connection links last 15 minutes. Start again below.', 'ember'],
+  taken: ['That Alpaca account is already connected', 'It is connected to a different Pocket account. Disconnect it there first, then try again.', 'ember'],
+  hasaccount: ['You already have a brokerage account', 'Your account opened through Pocket is already set up, so there is nothing to connect.', ''],
+  openorders: ['Finish your open orders first', 'You have open orders on the Alpaca account that is connected now. Wait for them to finish or cancel them, then connect a different account.', 'ember'],
+  error: ['Something went wrong', "Alpaca didn't finish the connection. Please try again.", 'ember'],
+  signin: ['Sign in first', 'Sign in to Pocket, then connect your Alpaca account again.', 'ember'],
+  off: ["Connecting isn't switched on yet", 'Please check back soon.', '']
+};
+function vConnect(result){
+  if (!Store.site.realMoney) return '<div class="empty">Brokerage accounts are on my.pocketinvesting.com.</div>';
+  if (!Store.signedIn) return vProfile(null);
+  if (!isConnectSite()) return `<div class="empty">Open your brokerage account from <a href="#/portfolio">Portfolio</a>.</div>`;
+  const R = ui.real; if (!R && !ui.realLoading) loadReal();
+  if (result === 'ok' || result === 'viewonly'){ if (R && !R.account && !ui.realLoading){ ui.real = null; loadReal(); } }
+  const msg = CONNECT_RESULT[result];
+  const head = `<div class="pagehead"><div>${backLink('#/portfolio', 'Portfolio')}<h1 style="margin-top:6px">Connect your Alpaca account</h1><p class="muted">Pocket uses the brokerage account you already have at Alpaca. It takes about a minute.</p></div></div>`;
+  const banner = msg ? `<div class="banner ${msg[2] === 'blue' ? '' : 'text'}" role="status" style="margin-bottom:14px;max-width:640px"><div><b>${msg[0]}.</b> ${msg[1]}${result === 'ok' || result === 'viewonly' ? ' <a href="#/portfolio">Go to Portfolio</a>' : ''}</div></div>` : '';
+  const test = connectPaper() ? '<div class="banner text" style="margin-bottom:14px;max-width:640px;font-size:14px"><b>Test environment.</b>&nbsp;This connects an Alpaca paper trading account. No real money moves.</div>' : '';
+  if (Store.site.require2fa && !Store.twofa) return head + `<div class="panel" style="padding:24px;max-width:640px"><h2>Turn on two-step sign-in first</h2><p class="muted">Your brokerage connection needs a second step when you sign in: a 6-digit code from an authenticator app.</p><a class="btn" href="#/security">Set up two-step sign-in</a></div>`;
+  const A = R && R.account, connected = A && A.connect && A.status === 'ACTIVE';
+  if (connected && !msg) return head + test + `<div class="panel" style="padding:24px;max-width:640px"><span class="tag blue">${A.connect.tradingOn ? 'Trading on' : 'View only'}</span><h2 style="margin-top:12px">Your Alpaca account is connected</h2>
+    <p class="muted">${A.accountNumber ? `Account ending ${esc(String(A.accountNumber).slice(-4))}. ` : ''}Connected ${new Date(A.connect.connectedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="#/portfolio">Go to Portfolio</a><button class="btn ghost" data-act="alpdisconnect">Disconnect</button></div></div>${brokerLine()}`;
+  if (!ui.connectViewed){ ui.connectViewed = true; Store.real.event('viewed').catch(() => {}); }
+  const cur = A && A.status === 'RECONNECT' ? 3 : connectStep(), F = (R && R.funnel) || {};
+  const mark = n => n < cur ? '<span class="tag blue" aria-label="Done">✓</span>' : `<span class="tag ${n === cur ? 'blue' : ''} num" style="min-width:26px;text-align:center" aria-hidden="true">${n}</span>`;
+  const stepRow = (n, h, p, extra = '') => `<div class="row" style="align-items:flex-start${n > cur ? ';opacity:.6' : ''}"${n === cur ? ' aria-current="step"' : ''}>${mark(n)}<div class="grow"><b>${h}</b><div class="small muted">${p}</div>${n === cur ? extra : ''}</div></div>`;
+  const s1 = F.signupAt ? `Done: you opened Alpaca's sign-up on ${connDay(F.signupAt)}.` : F.haveAt ? 'Done: you already have an Alpaca account.' : "Open a free account at Alpaca, our brokerage partner. You'll verify your identity there, the way you would at any brokerage.";
+  const bar = `<div class="small muted" style="margin:0 0 8px">Step ${cur} of 3</div><div role="progressbar" aria-label="Connecting Alpaca" aria-valuemin="1" aria-valuemax="3" aria-valuenow="${cur}" style="height:6px;border-radius:3px;background:var(--line);margin-bottom:14px;overflow:hidden"><div style="height:100%;width:${Math.round(cur / 3 * 100)}%;background:var(--blue)"></div></div>`;
+  return head + banner + test + `<div style="max-width:640px">${bar}
+    <div class="list" style="margin-bottom:14px">
+      ${stepRow(1, 'Open your Alpaca account', s1, `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><a class="btn sm" href="${ALPACA_SIGNUP}" target="_blank" rel="noopener noreferrer" data-act="alpsignup">Open an Alpaca account</a><button class="btn sm ghost" data-act="alphave">I already have one</button></div>`)}
+      ${stepRow(2, 'Get approved at Alpaca', "Alpaca checks your details. It can take a few minutes or a few days. You can add money in Alpaca now or later. We'll remind you to come back.", `<div style="margin-top:10px"><button class="btn sm ghost" data-act="alphave">My account is approved</button></div>`)}
+      ${stepRow(3, 'Connect it to Pocket', "Sign in at Alpaca and approve access. Pocket never sees your Alpaca password.")}</div>
+    ${cur === 3 ? alpacaDisclosure() + `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><button class="btn" data-act="alpconnect">${A && A.status === 'RECONNECT' ? 'Reconnect at Alpaca' : 'Continue to Alpaca'}</button><a class="btn ghost" href="#/portfolio">Not now</a></div>`
+      : `<p class="small muted" style="margin:0 0 10px">Already approved? <button class="linkbtn" data-act="alphave">Skip to connecting</button></p>`}
+    <p class="hint" style="margin-top:14px">You can disconnect any time in Settings. While you wait, you can follow investors, browse groups and read the feed.</p></div>${brokerLine()}`;
+}
+/* Trade buttons before a member can trade with real money (item 127): explain the next step instead of a dead end. */
+function connectFirstSheet(sym){
+  const A = ui.real && ui.real.account;
+  const why = A && A.status === 'RECONNECT' ? ["Reconnect your Alpaca account", "Pocket lost access to your Alpaca account, so it can't place trades right now. Your money and holdings at Alpaca aren't affected.", 'Reconnect']
+    : A && A.connect && !A.connect.tradingOn ? ['Allow trading first', 'Pocket has view-only access to your Alpaca account. Connect again and allow trading to place orders from Pocket.', 'Allow trading']
+    : ['Connect Alpaca to trade', `To buy or sell${sym ? ' ' + esc(sym) : ''} with real money, connect your Alpaca account. It takes about a minute once Alpaca has approved your account.`, connectStep() > 1 ? 'Continue' : 'Connect Alpaca'];
+  openModal(`<header><h2>${why[0]}</h2><button class="x" data-close aria-label="Close">×</button></header><p>${why[1]}</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="#/connect" data-close>${why[2]}</a>${sym ? `<a class="btn ghost" href="#/alerts" data-close>Set a price alert instead</a>` : ''}<button class="btn ghost" data-close>Not now</button></div>`);
+}
+function disconnectSheet(){
+  const A = ui.real && ui.real.account;
+  openModal(`<header><h2>Disconnect your Alpaca account?</h2><button class="x" data-close aria-label="Close">×</button></header>
+    <p>Pocket will stop seeing your Alpaca account and can't place trades in it. Your Alpaca account, money and holdings aren't affected.</p>
+    <ul class="small muted" style="margin:0 0 12px;padding-left:18px"><li>Pending copy requests are canceled.</li><li>Orders that are still open keep running at Alpaca. Check them there.</li><li>To fully remove access, also remove Pocket Investing in your Alpaca dashboard under Alpaca Connect.</li></ul>
+    ${A && A.accountNumber ? `<p class="small muted">Account ending ${esc(String(A.accountNumber).slice(-4))}</p>` : ''}
+    <div style="display:flex;gap:10px"><button class="btn" data-act="alpdisconnectgo" style="background:var(--loss);border-color:var(--loss)">Disconnect</button><button class="btn ghost" data-close>Keep connected</button></div>`);
+}
+/* Settings, Account tab: the Alpaca connection row. */
+function alpacaSettingsRow(){
+  const R = ui.real; if (!R && !ui.realLoading) loadReal();
+  const A = R && R.account;
+  const wrapRow = (t, sub, right) => `<div class="row"><div class="grow"><b>${t}</b><div class="small muted">${sub}</div></div>${right}</div>`;
+  if (!R) return wrapRow('Alpaca account', 'Loading…', '');
+  if (A && A.connect && A.status === 'RECONNECT') return wrapRow('Alpaca account', "Reconnect needed: Pocket can't reach your Alpaca account", '<a class="btn sm" href="#/connect">Reconnect</a>');
+  if (A && A.connect) return wrapRow('Alpaca account', `Connected${A.accountNumber ? ', ending ' + esc(String(A.accountNumber).slice(-4)) : ''} · <span class="tag ${A.connect.tradingOn ? 'blue' : ''}">${A.connect.tradingOn ? 'Trading on' : 'View only'}</span>`, '<button class="btn sm ghost" data-act="alpdisconnect">Disconnect</button>');
+  if (A) return wrapRow('Brokerage account', 'Opened through Pocket: see your balance and statements in Portfolio', '<a class="small" href="#/portfolio">View</a>');
+  return wrapRow('Alpaca account', 'Not connected. Connect the Alpaca account you already have.', '<a class="btn sm" href="#/connect">Connect</a>');
+}
 
 function vReal(){
   const R = ui.real;
@@ -10,14 +115,17 @@ function vReal(){
   if (R.error) return `<div class="panel empty">${esc(R.error)} <button class="linkbtn" data-act="realrefresh">Try again</button></div>`;
   const env = R.alpacaEnv === 'sandbox' ? '<div class="banner text" style="margin-bottom:14px"><b>Test environment.</b>&nbsp;Accounts, deposits and trades here are simulated by the brokerage. No money moves.</div>' : '';
   if (R.require2fa && !R.twofa) return env + `<div class="panel" style="padding:24px"><h2>Turn on two-step sign-in first</h2><p class="muted">Your brokerage account needs a second step when you sign in: a 6-digit code from an authenticator app such as Google Authenticator or 1Password.</p><a class="btn" href="#/security">Set up two-step sign-in</a></div>`;
+  if (!R.account && isConnectSite()) return env + realCopySection() + connectCard() + linkedSection() + brokerLine();
   if (!R.account) return env + `<div class="panel" style="padding:24px"><h2>Open your brokerage account</h2><p class="muted">It takes about five minutes. Your account is held at our brokerage partner, Alpaca, and you approve every trade that touches it. You'll need your Social Security number and address.</p><a class="btn" href="#/open">Open an account</a><p class="hint" style="margin:14px 0 0">Already invest somewhere else? Connecting your existing brokerage account is coming soon.</p></div>${brokerLine()}`;
   if (R.account.status !== 'ACTIVE'){
+    if (R.account.status === 'RECONNECT') return env + `<div class="panel" style="padding:24px"><span class="tag ember">Reconnect needed</span><h2 style="margin-top:12px">Reconnect your Alpaca account</h2><p class="muted">Pocket can't reach your Alpaca account anymore. This happens when access is removed in Alpaca. Your money and holdings at Alpaca aren't affected.</p><a class="btn" href="#/connect">Reconnect</a></div>${brokerLine()}`;
     const msg = { REJECTED:"The brokerage couldn't approve this application. Contact the Pocket team and we'll help you understand why.", ACTION_REQUIRED:'The brokerage needs more information. Contact the Pocket team and we will help.', DISABLED:'This account is disabled. Contact the Pocket team.', ACCOUNT_CLOSED:'This account is closed.' }[R.account.status] || "Your application is being reviewed. Most are approved within a few minutes; some take a business day. We'll update this screen automatically.";
     return env + `<div class="panel" style="padding:24px"><span class="tag ${R.account.status === 'REJECTED' ? '' : 'ember'}">${esc(R.account.label)}</span><h2 style="margin-top:12px">Brokerage account</h2><p class="muted">${msg}</p><button class="btn ghost sm" data-act="realrefresh">Refresh</button></div>${brokerLine()}`;
   }
   const B = R.balances, dayCh = B.lastEquity ? B.equity / B.lastEquity - 1 : 0, bank = (R.banks || [])[0];
   const openOrders = R.orders.filter(o => ROPEN.includes(o.status));
   const inst = R.instant || {};
+  if (R.account.connect) return env + realCopySection() + connectedAccount(R) + linkedSection() + brokerLine();
   return env + realCopySection() + `${R.paused ? '<div class="banner ember" style="margin-bottom:14px">Trading is paused right now. Deposits and withdrawals still work.</div>' : ''}
   <div class="panel hero" style="border-color:color-mix(in srgb, var(--blue) 40%, var(--line))"><div style="display:flex;justify-content:space-between;align-items:center"><span class="muted">${acctName()}</span>${isTestBroker() ? '<span class="tag">Test</span>' : ''}</div>
     <div class="value num">${usd(B.equity)}</div>
@@ -33,11 +141,30 @@ function vReal(){
     ${R.transfers.map(t => `<div class="row"><div class="grow"><b>${t.direction === 'INCOMING' ? 'Deposit' : 'Withdrawal'}</b><div class="small muted">${new Date(t.createdAt).toLocaleDateString('en-US', { month:'short', day:'numeric' })}, ${esc(TSTATUS[t.status] || t.status)}</div></div><b class="num">${t.direction === 'INCOMING' ? '+' : '−'}${usd(t.amount)}</b></div>`).join('')}
     ${R.orders.filter(o => !ROPEN.includes(o.status)).slice(0, 15).map(o => orderRow(o, false)).join('')}
     ${!R.transfers.length && !R.orders.length ? '<div class="empty">No activity yet.</div>' : ''}</div></section>
-  ${brokerLine()}`;
+  ${linkedSection()}${brokerLine()}`;
+}
+
+/* A member's own Alpaca account, connected through Alpaca Connect: balances, holdings and orders come from
+   Alpaca; money moves in and out in Alpaca. */
+function connectedAccount(R){
+  const B = R.balances, dayCh = B.lastEquity ? B.equity / B.lastEquity - 1 : 0, C = R.account.connect;
+  const openOrders = R.orders.filter(o => ROPEN.includes(o.status));
+  return `${R.paused ? '<div class="banner ember" style="margin-bottom:14px">Trading in Pocket is paused right now. Your Alpaca account still works as usual.</div>' : ''}
+  <div class="panel hero" style="border-color:color-mix(in srgb, var(--blue) 40%, var(--line))"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted">${acctName()} at Alpaca${R.account.accountNumber ? ' · ending ' + esc(String(R.account.accountNumber).slice(-4)) : ''}</span><span class="tag ${C.tradingOn ? 'blue' : ''}">${C.tradingOn ? 'Trading on' : 'View only'}</span></div>
+    <div class="value num">${usd(B.equity)}</div>
+    <div class="num"><span class="${sgn(dayCh)}">${pct(dayCh)}</span> <span class="muted">today</span></div>
+    <div class="kv" style="padding:14px 0 0"><div><span>Buying power</span><b>${usd(B.buyingPower)}</b></div><div><span>Cash</span><b>${usd(B.cash)}</b></div><div><span>Holdings</span><b>${R.positions.length}</b></div></div>
+    <div class="actions">${C.tradingOn ? '<button class="btn" data-act="rtrade">Trade</button>' : '<a class="btn" href="#/connect">Allow trading</a>'}${extLink(ALPACA_APP, 'Add money in Alpaca', 'btn ghost')}</div></div>
+  <section class="block"><header><h2>Holdings</h2></header><div class="list">${R.positions.length ? R.positions.map(p => `<div class="row"><div class="grow"><div class="sym">${esc(p.sym)}</div><div class="small muted">${shs(p.qty)} shares, average ${usd(p.avgPrice)}</div></div><div class="r"><div class="num">${usd(p.value)}</div><div class="small num ${sgn(p.plPct)}">${pct(p.plPct)}</div></div></div>`).join('') : '<div class="empty">No holdings yet. Add money in Alpaca, then place your first trade here.</div>'}</div></section>
+  ${openOrders.length ? `<section class="block"><header><h2>Open orders</h2></header><div class="list">${openOrders.map(o => orderRow(o, true)).join('')}</div></section>` : ''}
+  <section class="block"><header><h2>Money in and out</h2></header><div class="list"><div class="row"><div class="grow"><b>Deposits and withdrawals happen in Alpaca</b><div class="small muted">Your money stays in your Alpaca account. Pocket can't move money for you.</div></div>${extLink(ALPACA_APP, 'Open Alpaca', 'btn sm ghost')}</div></div></section>
+  <section class="block"><header><h2>Trades placed in Pocket</h2>${extLink(ALPACA_APP, 'Statements and tax forms are in Alpaca', 'small')}</header><div class="list">
+    ${R.orders.filter(o => !ROPEN.includes(o.status)).slice(0, 15).map(o => orderRow(o, false)).join('') || '<div class="empty">No trades placed in Pocket yet.</div>'}</div></section>`;
 }
 
 function vOpenAccount(){
   if (!Store.site.realMoney) return '<div class="empty">Brokerage accounts open on my.pocketinvesting.com.</div>';
+  if (isConnectSite() && !Store.isTest) return vConnect(null);
   if (!Store.signedIn) return vProfile(null);
   if (Store.site.require2fa && !Store.twofa) return `<div class="panel" style="padding:24px"><h2>Turn on two-step sign-in first</h2><a class="btn" href="#/security">Set up two-step sign-in</a></div>`;
   const E = Store.email || {};
@@ -75,6 +202,7 @@ function readOpenForm(){
 
 function vStatements(){
   if (!Store.site.realMoney || !Store.signedIn) return '<div class="empty">Statements are available once you have a brokerage account.</div>';
+  if (isConnectSite() && ui.real && ui.real.account && ui.real.account.connect) return `<div class="pagehead"><div>${backLink('#/portfolio', 'Portfolio')}<h1 style="margin-top:6px">Statements and tax documents</h1></div></div><div class="panel" style="padding:20px;max-width:640px"><p style="margin-top:0">Your monthly statements, trade confirmations and tax forms come from Alpaca, because your account is held there.</p>${extLink(ALPACA_APP, 'Open Alpaca', 'btn')}</div>`;
   if (!ui.docs){ ui.docs = 'loading'; Store.real.docs().then(r => { ui.docs = r.documents; render(); }, e => { ui.docs = []; errToast(e); render(); }); }
   const D = Array.isArray(ui.docs) ? ui.docs : null;
   return `<div class="pagehead"><div>${backLink('#/portfolio', 'Portfolio')}<h1 style="margin-top:6px">Statements and tax documents</h1><p class="muted">Monthly statements, trade confirmations and tax forms from the brokerage.</p></div></div>
@@ -188,7 +316,7 @@ function realCopySection(pendingOnly){
   if (pendingOnly && !pend.length) return ''; if (!pend.length && !recent.length) return '';
   return `${pend.length ? `<section class="block"><header><h2>Waiting for your approval</h2>${isTestBroker() ? '<span class="tag">Test</span>' : ''}</header>${pend.map(r => `<article class="post" style="border-color:var(--ember)">
       <div class="meta"><div class="grow"><b>${esc(r.leader)} ${r.side === 'buy' ? 'bought' : 'sold'} ${esc(r.sym)}</b> <span class="small muted">at ${usd(r.leaderPrice)}${r.gid ? ' for ' + esc((Store.get('groups', r.gid) || {}).name || 'your group') : ''}</span></div><span class="tag ember">${timeLeft(r.expiresTs)}</span></div>
-      <p style="margin:8px 0">Approve to ${r.side} <b>${shs(r.suggested)}</b> shares of ${esc(r.sym)} in your brokerage account (about ${usd(r.suggested * Market.price(r.sym))}), sized to your account. Nothing happens unless you approve.</p>
+      <p style="margin:8px 0">Approve to ${r.side} <b>${shs(r.suggested)}</b> shares of ${esc(r.sym)} (about ${usd(r.suggested * Market.price(r.sym))}), sized to your account. Nothing happens unless you approve.</p>${typeof copyAccountPicker === 'function' ? copyAccountPicker(r) : ''}
       <div class="acts"><button class="btn ember" data-act="rcopy" data-id="${r.id}" data-k="full">Approve</button><button class="btn ghost" data-act="rcopy" data-id="${r.id}" data-k="half">Half size</button><button class="btn ghost" data-act="rcopy" data-id="${r.id}" data-k="decline">Decline</button></div></article>`).join('')}</section>` : ''}
     ${recent.length && !pendingOnly ? `<section class="block"><header><h2>Recent copies</h2></header><div class="list">${recent.map(r => `<div class="row"><div class="grow"><b>${r.side === 'buy' ? 'Buy' : 'Sell'} ${esc(r.sym)}</b> <span class="small muted">copying ${esc(r.leader)}</span>${r.reason ? `<div class="small muted">${esc(r.reason)}</div>` : ''}</div><span class="small">${S[r.status] || r.status}${r.fillPrice ? ' at ' + usd(r.fillPrice) : ''}</span></div>`).join('')}</div></section>` : ''}`;
 }

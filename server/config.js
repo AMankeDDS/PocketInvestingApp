@@ -36,8 +36,27 @@ config.alpaca.baseUrl = config.alpaca.baseUrl || (config.alpaca.env === 'live' ?
 config.alpaca.dataUrl = config.alpaca.dataUrl || (config.alpaca.env === 'live' ? 'https://data.alpaca.markets' : 'https://data.sandbox.alpaca.markets');
 config.alpaca.authUrl = config.alpaca.authUrl || (config.alpaca.env === 'live' ? 'https://authx.alpaca.markets' : 'https://authx.sandbox.alpaca.markets');
 config.realMoney = MODE === 'live' && config.broker === 'alpaca';
+/* Alpaca Connect: members connect the Alpaca account they already have (OAuth) instead of opening one through
+   Pocket's Broker API. Pocket gets read access plus permission to place trades the member approves; money
+   moves in and out in the member's own Alpaca account. */
+{
+  const cenv = (process.env.ALPACA_CONNECT_ENV || (config.alpaca.env === 'live' ? 'live' : 'paper')).toLowerCase() === 'live' ? 'live' : 'paper';
+  config.alpaca.connect = {
+    on: MODE === 'live' && config.broker === 'alpaca' && bool(process.env.ALPACA_CONNECT, false),
+    clientId: String(process.env.ALPACA_OAUTH_CLIENT_ID || '').trim(),
+    clientSecret: String(process.env.ALPACA_OAUTH_CLIENT_SECRET || '').trim(),
+    env: cenv,
+    authorizeUrl: process.env.ALPACA_OAUTH_AUTHORIZE_URL || 'https://app.alpaca.markets/oauth/authorize',
+    tokenUrl: process.env.ALPACA_OAUTH_TOKEN_URL || 'https://api.alpaca.markets/oauth/token',
+    tradingUrl: (process.env.ALPACA_TRADING_URL || (cenv === 'live' ? 'https://api.alpaca.markets' : 'https://paper-api.alpaca.markets')).replace(/\/+$/, '')
+  };
+  /* Market data for Connect mode without Broker API keys: an API key pair from Pocket's own Alpaca account. */
+  config.alpaca.dataKey = String(process.env.ALPACA_DATA_KEY || '').trim();
+  config.alpaca.dataSecret = String(process.env.ALPACA_DATA_SECRET || '').trim();
+  if (config.alpaca.dataKey && !process.env.ALPACA_DATA_URL) config.alpaca.dataUrl = 'https://data.alpaca.markets';
+}
 /* real market data (news, stock list, prices) is used whenever Alpaca keys are set, on either site */
-config.marketData = !!(config.alpaca.key && config.alpaca.secret);
+config.marketData = !!((config.alpaca.key && config.alpaca.secret) || (config.alpaca.dataKey && config.alpaca.dataSecret));
 /* Real prices on the real-money site, and on the beta when REAL_PRICES is on; the demo keeps simulated prices. */
 config.realPrices = config.marketData && (config.realMoney || bool(process.env.REAL_PRICES, false));
 config.demoSite = bool(process.env.DEMO_SITE, false); /* the public demo: banner, no sign-ups */
@@ -57,6 +76,6 @@ config.company = { name: 'Pocket Investing, Inc.', address: String(process.env.C
 /* The address used in emailed links. Never taken from the request, so a link can't be pointed at another site. */
 config.appUrl = String(process.env.APP_URL || (MODE === 'live' ? 'https://my.pocketinvesting.com' : config.demoSite ? 'https://demo.pocketinvesting.com' : 'https://app.pocketinvesting.com')).replace(/\/+$/, '');
 config.logoKey = /^pk_[A-Za-z0-9_-]{6,80}$/.test(process.env.LOGO_DEV_KEY || '') ? process.env.LOGO_DEV_KEY : '';
-config.publicInfo = () => ({ company: config.company, emailOn: !!config.email.key, turnstileSite: config.turnstile.site && config.turnstile.secret ? config.turnstile.site : null, logoKey: config.logoKey || null, demoSite: config.demoSite, mode: config.mode, news: config.marketData || config.sec.mode === 'on', realMoney: config.realMoney, marketData: config.marketData, realPrices: config.realPrices, alpacaEnv: config.realMoney ? config.alpaca.env : null, demoTools: config.demoTools, require2fa: config.require2fa,
+config.publicInfo = () => ({ company: config.company, emailOn: !!config.email.key, turnstileSite: config.turnstile.site && config.turnstile.secret ? config.turnstile.site : null, logoKey: config.logoKey || null, demoSite: config.demoSite, mode: config.mode, news: config.marketData || config.sec.mode === 'on', realMoney: config.realMoney, marketData: config.marketData, realPrices: config.realPrices, alpacaEnv: config.realMoney ? config.alpaca.env : null, linkedBrokerages: !!(config.realMoney && process.env.SNAPTRADE_CLIENT_ID && process.env.SNAPTRADE_CONSUMER_KEY), alpacaConnect: config.alpaca.connect.on ? { env: config.alpaca.connect.env, ready: !!(config.alpaca.connect.clientId && config.alpaca.connect.clientSecret) } : null, demoTools: config.demoTools, require2fa: config.require2fa,
   instantDeposits: { enabled: config.instant.enabled, perDeposit: config.instant.perDeposit } });
 module.exports = config;

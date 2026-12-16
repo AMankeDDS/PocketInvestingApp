@@ -243,7 +243,7 @@ textarea.input{resize:vertical; min-height:84px}
 @media (max-width:480px){.topbar .session .sess-label,.topbar .session .sess-x{display:none}.topbar .session .sess-short{display:inline}.topbar .tb-right{gap:6px!important}.topbar .tb-right>:is(button,a):has(>svg){min-width:40px;width:40px;height:40px;padding:0;justify-content:center}}
 @media (max-width:379px){.topbar .brand-word{display:none}}
 .ich-ticks{position:relative;height:16px;margin-top:4px;font-size:11px;color:var(--muted)}.ich-ticks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}.ich-ticks span:first-child{transform:none}.ich-ticks span:last-child{transform:translateX(-100%)}
-.row[hidden]{display:none!important}
+.row[hidden], .btn[hidden], [hidden]{display:none!important}
 .banner.text{display:block}
 .sheet{max-height:calc(100dvh - 12px - env(safe-area-inset-top,0px));overscroll-behavior:contain}
 .sheet>header{position:sticky;top:-20px;z-index:3;background:var(--surface);margin:-20px -20px 14px;padding:20px 20px 10px}
@@ -289,3 +289,6 @@ textarea.input{resize:vertical; min-height:84px}
 /* Item 124: the four settings tabs fit on a phone */
 .settabs{gap:16px; justify-content:space-between}
 @media (max-width:430px){ .settabs{gap:10px} .settabs a{font-size:14px} }
+/* legal pages (items 131-136) */
+.legal h1{margin:0 0 4px}.legal .lead{color:var(--muted);margin:0 0 16px}.legal h2{font-size:19px;margin:26px 0 8px}.legal p,.legal li{line-height:1.6}.legal ul{padding-left:20px}
+.legal section{margin:0}

@@ -238,6 +238,13 @@ function vUnsub(token){
 /* ---------- actions for the items above ---------- */
 async function act2(a, el, ev, busy, id){
   switch (a){
+    case 'lnkadd': case 'lnkre': case 'lnksync': case 'lnktrade': case 'lnkdis': case 'lnkdisgo': case 'lnkdone': return linkedAct(el, ev);
+    case 'afundays': ui.afunDays = +el.dataset.k; ui.afun = null; return render();
+    case 'alpsignup': window.open(ALPACA_SIGNUP, '_blank', 'noopener'); return Store.real.event('signup').then(() => { if (ui.real) { ui.real.funnel = Object.assign({}, ui.real.funnel, { signupAt: ui.real.funnel && ui.real.funnel.signupAt || new Date().toISOString() }); } render(); }, () => {});
+    case 'alphave': return Store.real.event('have').then(() => { if (ui.real) { ui.real.funnel = Object.assign({}, ui.real.funnel, { haveAt: new Date().toISOString() }); } render(); }, errToast);
+    case 'alpconnect': return busy(async () => { const r = await Store.real.connect(); location.href = r.url; });
+    case 'alpdisconnect': ev && ev.preventDefault(); return disconnectSheet();
+    case 'alpdisconnectgo': return busy(async () => { await Store.real.disconnect(); closeModal(); toast('Alpaca account disconnected.'); ui.real = null; loadReal(); render(); });
     case 'savepost': return busy(async () => { const r = await Store.act('toggleSave', { postId: id }); toast(r && r.saved ? 'Saved. Find it in Profile, Saved posts.' : 'Removed from saved.'); if (ui.saved && Array.isArray(ui.saved) && !(r && r.saved)) ui.saved = ui.saved.filter(x => x.post.id !== id); });
     case 'editpost': return editSheet('post', id);
     case 'editcomment': return editSheet('comment', id);

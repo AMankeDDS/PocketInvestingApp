@@ -51,6 +51,19 @@ function mount(app, d){
     for (const [pid, f] of followers){
       const uid = pid.replace(/^u_/, ''), fa = await acct(uid), id = newId();
       const base = [id, o.user_id, o.id, uid, f.gid, o.sym, o.side, px, qty];
+      /* No active Alpaca account: use a trade-enabled linked brokerage, if they have one (item 130). */
+      const sa = (!fa || fa.status !== 'ACTIVE') && d.snap && d.snap.on() ? await d.snap.tradeAccount(uid).catch(() => null) : null;
+      if (sa){
+        let sug = 0, why = null;
+        if (o.side === 'buy'){ sug = r6(fraction * Number(sa.total || 0) * f.pct / px); if (!(sug > 0)) why = 'No money in the account to copy with'; }
+        else { const held = Number(((sa.positions || []).find(p => p.sym === o.sym) || {}).qty || 0); sug = r6(fraction * held * f.pct); if (!(sug > 0)) why = `Doesn't own any ${o.sym} to sell`; }
+        if (why){ await q(`INSERT INTO real_copy_requests (id, leader_user, leader_order, follower_user, gid, sym, side, leader_price, leader_qty, fraction, status, reason, account_ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'skipped',$11,$12)`, [...base, fraction, why, 'snap:' + sa.id]); continue; }
+        const mins2 = f.gid ? f.mins : 30;
+        await q(`INSERT INTO real_copy_requests (id, leader_user, leader_order, follower_user, gid, sym, side, leader_price, leader_qty, suggested_qty, fraction, status, expires_at, account_ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'pending', now() + ($12 || ' minutes')::interval, $13)`, [...base, sug, fraction, String(mins2), 'snap:' + sa.id]);
+        notify(uid, { title: `${lname} ${o.side === 'buy' ? 'bought' : 'sold'} ${o.sym}`, body: `Approve to ${o.side} ${sug} shares in your ${sa.institution || 'brokerage'} account.`, url: '/#/portfolio', tag: 'realcopy-' + id });
+        if (d.notices) d.notices.later(uid, 'approvals', `${lname} ${o.side === 'buy' ? 'bought' : 'sold'} ${o.sym}`, [`Approve to ${o.side} ${sug} shares of ${o.sym} in your ${sa.institution || 'brokerage'} account.`], { label: 'Review it in Pocket', url: config.appUrl + '/#/portfolio' }, { delayMin: Math.max(2, Math.min(15, Math.floor(mins2 / 2))), check: ['realcopy', id] }).catch(() => {});
+        continue;
+      }
       if (!fa || fa.status !== 'ACTIVE'){ await q(`INSERT INTO real_copy_requests (id, leader_user, leader_order, follower_user, gid, sym, side, leader_price, leader_qty, fraction, status, reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'skipped',$11)`, [...base, fraction, 'No active brokerage account']); continue; }
       let suggested = 0, reason = null;
       try {
@@ -66,7 +79,7 @@ function mount(app, d){
     }
   }
 
-  const view = async r => ({ id: r.id, leader: await name(r.leader_user), gid: r.gid, sym: r.sym, side: r.side, leaderPrice: Number(r.leader_price), suggested: Number(r.suggested_qty || 0), status: r.status, reason: r.reason,
+  const view = async r => ({ id: r.id, account: r.account_ref || 'alpaca', leader: await name(r.leader_user), gid: r.gid, sym: r.sym, side: r.side, leaderPrice: Number(r.leader_price), suggested: Number(r.suggested_qty || 0), status: r.status, reason: r.reason,
     expiresTs: r.expires_at ? new Date(r.expires_at).getTime() : null, createdTs: new Date(r.created_at).getTime(), fillPrice: r.fill_price ? Number(r.fill_price) : null, filledQty: r.filled_qty ? Number(r.filled_qty) : null });
   app.get('/api/real/copy-requests', wrap(async (req, res) => {
     const u = await needUser(req, res); if (!u) return;
@@ -81,6 +94,18 @@ function mount(app, d){
     if (r.expires_at && new Date(r.expires_at).getTime() < Date.now()){ await q(`UPDATE real_copy_requests SET status = 'expired' WHERE id = $1`, [r.id]); return bad(res, 'The approval window for this trade has closed.'); }
     if (req.body.decision !== 'approve'){ await q(`UPDATE real_copy_requests SET status = 'declined', decided_at = now() WHERE id = $1`, [r.id]); return ok(res, { status: 'declined' }); }
     if (await getSetting('realPaused', false)) return bad(res, 'Trading is paused right now. Please try again later.');
+    /* Which account to place it in: the one the request was sized for, or the one the member picked (item 130). */
+    const pick = String(req.body.account || r.account_ref || 'alpaca');
+    if (pick.startsWith('snap:')){
+      if (!d.snap || !d.snap.on()) return bad(res, "Linked brokerages aren't switched on.");
+      const qty2 = r6(Number(r.suggested_qty) * (req.body.fraction === 'half' ? 0.5 : 1)); if (!(qty2 > 0)) return bad(res, 'That amount is too small to place.');
+      try {
+        const o = await d.snap.placeOrder(u.id, pick.slice(5), { sym: r.sym, side: r.side, units: qty2, source: 'copy', ref: r.id });
+        await q(`UPDATE real_copy_requests SET status = 'placed', decided_at = now(), account_ref = $2 WHERE id = $1`, [r.id, pick]);
+        q(`UPDATE connect_funnel SET first_trade_at = coalesce(first_trade_at, now()) WHERE user_id = $1`, [u.id]).catch(() => {});
+        return ok(res, { status: 'placed', where: o.institution });
+      } catch (e){ await q(`UPDATE real_copy_requests SET status = 'failed', reason = $2, decided_at = now() WHERE id = $1`, [r.id, e.message]); return bad(res, e.message); }
+    }
     const a = await acct(u.id); if (!a || a.status !== 'ACTIVE') return bad(res, 'Your brokerage account is not active yet.');
     const qty = r6(Number(r.suggested_qty) * (req.body.fraction === 'half' ? 0.5 : 1)); if (!(qty > 0)) return bad(res, 'That amount is too small to place.');
     if (r.side === 'buy'){ const bp = Number((await alpaca.tradingAccount(a.alpaca_id)).buying_power || 0), est = qty * (Market.price(r.sym) || Number(r.leader_price));
@@ -92,6 +117,7 @@ function mount(app, d){
       const o = await alpaca.createOrder(a.alpaca_id, { symbol: r.sym, side: r.side, type: 'market', time_in_force: 'day', qty: String(qty), client_order_id: oid });
       await q('UPDATE real_orders SET alpaca_order_id = $1, status = $2, filled_qty = $3, filled_avg_price = $4, updated_at = now() WHERE id = $5', [o.id, o.status || 'new', o.filled_qty || 0, o.filled_avg_price || null, oid]);
       await q(`UPDATE real_copy_requests SET status = 'placed', order_id = $2, decided_at = now() WHERE id = $1`, [r.id, oid]);
+      q(`UPDATE connect_funnel SET first_trade_at = coalesce(first_trade_at, now()) WHERE user_id = $1`, [u.id]).catch(() => {});
       if (o.status === 'filled') await q(`UPDATE real_copy_requests SET status = 'filled', filled_qty = $2, fill_price = $3 WHERE id = $1`, [r.id, Number(o.filled_qty || qty), Number(o.filled_avg_price || 0)]);
     } catch (e){
       await q(`UPDATE real_orders SET status = 'rejected', message = $1, updated_at = now() WHERE id = $2`, [e.message, oid]);

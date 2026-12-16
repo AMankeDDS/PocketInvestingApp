@@ -28,7 +28,7 @@ async function migrate(q){
 const SECURITY_KINDS = new Set(['verify', 'reset', 'change-old', 'change-new', 'security', 'unlock-request', 'unlock', 'test']);
 /* Notices a member chose to get (each has its own switch and one-click unsubscribe). They're about the member's
    own account, so they don't need the postal address that promotional email does. */
-const NOTICE_KINDS = { approvals: 'approval request', alerts: 'price alert', support: 'support reply', votes: 'vote reminder', mentions: 'mention' };
+const NOTICE_KINDS = { approvals: 'approval request', alerts: 'price alert', support: 'support reply', votes: 'vote reminder', mentions: 'mention', setup: 'account setup reminder' };
 /* Sent because someone asked (an invite request, an invite) or to the Pocket team itself. No switch, no address needed. */
 const TRANSACTIONAL = new Set(['invite-request', 'invite', 'summary', 'leader-apply']);
 const needsAddress = kind => !SECURITY_KINDS.has(kind) && !NOTICE_KINDS[kind] && !TRANSACTIONAL.has(kind);

@@ -52,6 +52,34 @@ The same code runs two separate sites. Environment variables decide which one a 
 
 When counsel and Alpaca approve going live: replace the keys with live keys and set `ALPACA_ENV=live`. Nothing else changes.
 
+### Alpaca Connect: members connect the Alpaca account they already have
+
+Instead of opening accounts through Pocket's Broker API (which needs Pocket to be a registered firm), members can connect their own Alpaca account. Pocket sees their balance, holdings and orders, and places the trades they approve. Deposits, withdrawals, bank links and statements stay in Alpaca.
+
+1. **Register the app** in your regular Alpaca account: Alpaca Connect → My Developed Apps → Submit Your App. Redirect URI: `https://my.pocketinvesting.com/api/alpaca/callback`. Alpaca gives you a Client ID and Client Secret for the app.
+2. **Railway Variables on the my. service** (never in chat or GitHub):
+   - `ALPACA_CONNECT` = `true`
+   - `ALPACA_OAUTH_CLIENT_ID` and `ALPACA_OAUTH_CLIENT_SECRET` = the app's Client ID and Client Secret
+   - `ALPACA_CONNECT_ENV` = `paper` while testing (connects paper trading accounts), `live` after Alpaca approves the app
+   - Market data: keep the Broker API sandbox keys (`ALPACA_KEY`, `ALPACA_SECRET`) if you have them, or set `ALPACA_DATA_KEY` and `ALPACA_DATA_SECRET` to an API key pair from your own Alpaca account
+   - `APP_URL` = `https://my.pocketinvesting.com` (already the default for the live site)
+3. **Before Alpaca approves the app**, only your own Alpaca account can connect. After approval, any member can.
+
+How it works for members: Portfolio → Connect Alpaca → the screen with Alpaca's required disclosure → Alpaca's sign-in page → back to Pocket. Tokens are encrypted with `APP_SECRET`. Members disconnect in Settings → Account. If a member removes Pocket's access in Alpaca, their account shows "Reconnect needed". Opening accounts through the Broker API is switched off for members while `ALPACA_CONNECT` is on (admin test accounts in the sandbox still work).
+
+Connecting is guided in three steps (open an Alpaca account, get approved, connect). Members who start but don't finish get one reminder after a day and another after 3 days, by email ("Account setup reminders" in Notifications) and phone notification. Admin → Real money shows the funnel: sign-ups, connect screen, went to Alpaca, started, connected, first trade, and reminders.
+
+### Linked brokerages (SnapTrade): connect an account at another brokerage
+
+Members can link brokerage accounts they already have (Webull, Public, E*TRADE, tastytrade and others can trade; Robinhood, Fidelity, Schwab and Vanguard are view-only). Off until these Railway Variables are set on the my. service:
+- `SNAPTRADE_CLIENT_ID` and `SNAPTRADE_CONSUMER_KEY`, from your SnapTrade dashboard (never in chat or GitHub)
+
+A member's SnapTrade user is created when they first link and deleted when they unlink their last brokerage or delete their Pocket account. Holdings are private to the member and refresh every few hours. Copy requests go to a linked account that can trade when the member has no active Alpaca account, and members with both can pick the account when approving.
+
+### Terms, Privacy and other legal pages
+
+The text lives in `tools/legal.py` (effective date and version at the top). Run `python3 tools/site_pages.py` to rebuild the website pages and `public/legal.json`, which the app uses. Changing `VERSION` asks every member to accept the updated terms once, so change it only for material changes and update `CHANGES` with a short summary. Permanent links: /terms, /privacy, /disclosures, /subscription-terms, /referral-terms. Set `COMPANY_ADDRESS` so the mailing address appears in the footer and in the Terms and Privacy Policy.
+
 ### Optional settings for the real-money site
 
 - `MAX_ORDER_USD` (default 25000): largest single order during the beta.

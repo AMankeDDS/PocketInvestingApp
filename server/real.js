@@ -7,10 +7,11 @@ const alpaca = require('./alpaca');
 const Market = require('./market');
 const totp = require('./totp');
 const qrcode = require('qrcode');
+const crypto = require('crypto');
 
 const OPEN_ORDER = ['new','accepted','pending_new','partially_filled','accepted_for_bidding','held','pending_cancel','pending_replace','calculated','done_for_day'];
 const DONE_TRANSFER = ['COMPLETE','RETURNED','CANCELED','REJECTED'];
-const ACCOUNT_LABEL = { SUBMITTED:'Submitted', ACTION_REQUIRED:'Action required', APPROVAL_PENDING:'Under review', APPROVED:'Approved', ACTIVE:'Active', REJECTED:'Not approved', DISABLED:'Disabled', ACCOUNT_CLOSED:'Closed', ONBOARDING:'Submitted', EDITED:'Under review' };
+const ACCOUNT_LABEL = { SUBMITTED:'Submitted', ACTION_REQUIRED:'Action required', APPROVAL_PENDING:'Under review', APPROVED:'Approved', ACTIVE:'Active', REJECTED:'Not approved', DISABLED:'Disabled', ACCOUNT_CLOSED:'Closed', ONBOARDING:'Submitted', EDITED:'Under review', RECONNECT:'Reconnect needed' };
 
 async function migrate(q){
   for (const col of ['totp_secret text', 'totp_pending text', 'totp_enabled boolean NOT NULL DEFAULT false'])
@@ -21,6 +22,12 @@ async function migrate(q){
   await q(`ALTER TABLE real_orders ADD COLUMN IF NOT EXISTS order_type text, ADD COLUMN IF NOT EXISTS limit_price numeric, ADD COLUMN IF NOT EXISTS tif text`);
   await q(`CREATE TABLE IF NOT EXISTS real_transfers (id text PRIMARY KEY, user_id text NOT NULL, direction text NOT NULL, amount numeric NOT NULL, status text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`);
   await q(`CREATE TABLE IF NOT EXISTS instant_credits (id text PRIMARY KEY, user_id text NOT NULL, transfer_id text NOT NULL, journal_id text, amount numeric NOT NULL, status text NOT NULL, repay_journal_id text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`);
+  /* Alpaca Connect: the member's own token (encrypted with APP_SECRET), what it allows, and one-time sign-in states */
+  await q(`ALTER TABLE broker_accounts ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'broker', ADD COLUMN IF NOT EXISTS oauth_token text, ADD COLUMN IF NOT EXISTS scope text, ADD COLUMN IF NOT EXISTS connected_at timestamptz`);
+  await q(`CREATE TABLE IF NOT EXISTS oauth_states (nonce text PRIMARY KEY, user_id text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`);
+  /* Connect funnel (items 126-129): where each member is in getting their Alpaca account connected. */
+  await q(`CREATE TABLE IF NOT EXISTS connect_funnel (user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, viewed_at timestamptz, signup_clicked_at timestamptz, has_account_at timestamptz,
+    started_at timestamptz, connected_at timestamptz, first_trade_at timestamptz, nudge1_at timestamptz, nudge2_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now())`);
   await q(`CREATE TABLE IF NOT EXISTS broker_log (id bigserial PRIMARY KEY, method text, path text, status int, message text, created_at timestamptz NOT NULL DEFAULT now())`);
 }
 
@@ -37,6 +44,22 @@ function mount(app, d){
   }
   const { q, wrap, ok, bad, needUser, needAdmin, sendTo, newId, isPro, getSetting, setSetting, appUserFromReq } = d;
   alpaca.setLogger(e => q('INSERT INTO broker_log (method, path, status, message) VALUES ($1, $2, $3, $4)', [e.method, e.path, e.status, e.message]).catch(() => {}));
+
+  /* ---------- Alpaca Connect: tokens for connected accounts ---------- */
+  const tokenCache = new Map();
+  alpaca.setTokenLookup(async id => {
+    if (tokenCache.has(id)) return tokenCache.get(id);
+    const r = (await q('SELECT oauth_token FROM broker_accounts WHERE alpaca_id = $1', [id])).rows[0];
+    let t = null; try { t = r && r.oauth_token ? totp.open(r.oauth_token, config.appSecret) : null; } catch (e){ t = null; }
+    tokenCache.set(id, t); return t;
+  });
+  alpaca.setTokenRejected(id => { tokenCache.delete(id); q(`UPDATE broker_accounts SET status = 'RECONNECT', updated_at = now() WHERE alpaca_id = $1 AND kind = 'connect' AND status <> 'RECONNECT'`, [id]).then(r => { if (r.rowCount) q('SELECT user_id FROM broker_accounts WHERE alpaca_id = $1', [id]).then(x => x.rows[0] && sendTo(x.rows[0].user_id, { type: 'real', what: 'account', status: 'RECONNECT' })); }).catch(() => {}); });
+  const connectOn = () => config.alpaca.connect.on;
+  const redirectUri = () => config.appUrl + '/api/alpaca/callback';
+  const MANAGE_IN_ALPACA = "Deposits, withdrawals and bank links for a connected account happen in your Alpaca account. Pocket can't move money for you.";
+  /* Record a funnel step once (the first time it happens). */
+  const FUNNEL = { viewed: 'viewed_at', signup: 'signup_clicked_at', have: 'has_account_at', started: 'started_at', connected: 'connected_at', traded: 'first_trade_at' };
+  const funnel = (userId, step) => FUNNEL[step] ? q(`INSERT INTO connect_funnel (user_id, ${FUNNEL[step]}) VALUES ($1, now()) ON CONFLICT (user_id) DO UPDATE SET ${FUNNEL[step]} = coalesce(connect_funnel.${FUNNEL[step]}, now()), updated_at = now()`, [userId]).catch(() => {}) : Promise.resolve();
 
   /* ---------- two-step sign-in (both sites) ---------- */
   app.post('/api/2fa/setup', wrap(async (req, res) => {
@@ -83,7 +106,7 @@ function mount(app, d){
   const acctOf = async userId => (await q('SELECT * FROM broker_accounts WHERE user_id = $1', [userId])).rows[0];
   async function needActive(req, res){
     const u = await needReal(req, res); if (!u) return null;
-    const a = await acctOf(u.id); if (!a || a.status !== 'ACTIVE'){ bad(res, 'Your brokerage account is not active yet.'); return null; }
+    const a = await acctOf(u.id); if (!a || a.status !== 'ACTIVE'){ bad(res, a && a.status === 'RECONNECT' ? 'Your Alpaca connection stopped working. Reconnect your Alpaca account in Settings.' : 'Your brokerage account is not active yet.'); return null; }
     return { u, a };
   }
   async function outstanding(userId){ return Number((await q(`SELECT coalesce(sum(amount), 0) AS s FROM instant_credits WHERE user_id = $1 AND status = 'outstanding'`, [userId])).rows[0].s); }
@@ -94,6 +117,7 @@ function mount(app, d){
     const c = config.instant;
     const out = await outstanding(userId);
     const info = { enabled: c.enabled, perDeposit: c.perDeposit, outstanding: out, eligible: false, reason: null };
+    if (a && a.kind === 'connect'){ info.reason = 'Not available for connected accounts'; return info; }
     if (!c.enabled){ info.reason = 'Coming soon'; return info; }
     if (!config.alpaca.firmAccountId){ info.reason = 'Not set up'; return info; }
     if (!(await isPro(pid))){ info.reason = 'Pro members only'; return info; }
@@ -110,15 +134,19 @@ function mount(app, d){
   app.get('/api/real/summary', wrap(async (req, res) => {
     const u = await needUser(req, res); if (!u) return;
     const tf = (await q('SELECT totp_enabled FROM users WHERE id = $1', [u.id])).rows[0];
-    const base = { twofa: !!(tf && tf.totp_enabled), require2fa: config.require2fa && !(u.is_test && config.alpaca.env === 'sandbox'), alpacaEnv: config.alpaca.env, paused: !!(await getSetting('realPaused', false)) };
+    const base = { twofa: !!(tf && tf.totp_enabled), require2fa: config.require2fa && !(u.is_test && config.alpaca.env === 'sandbox'), alpacaEnv: config.alpaca.env, paused: !!(await getSetting('realPaused', false)), connectMode: connectOn(), connectReady: alpaca.connectReady(), connectEnv: connectOn() ? config.alpaca.connect.env : null,
+      funnel: connectOn() ? ((await q('SELECT signup_clicked_at AS "signupAt", has_account_at AS "haveAt", started_at AS "startedAt" FROM connect_funnel WHERE user_id = $1', [u.id])).rows[0] || null) : null };
     let a = await acctOf(u.id);
     if (!a) return ok(res, Object.assign(base, { account: null }));
-    if (a.status !== 'ACTIVE' && Date.now() - new Date(a.updated_at).getTime() > 15000){
+    if (a.status !== 'ACTIVE' && a.status !== 'RECONNECT' && Date.now() - new Date(a.updated_at).getTime() > 15000){
       try { const r = await alpaca.getAccount(a.alpaca_id); if (r && r.status && r.status !== a.status){ await q(`UPDATE broker_accounts SET status = $1, updated_at = now(), active_since = CASE WHEN $1 = 'ACTIVE' THEN now() ELSE active_since END WHERE user_id = $2`, [r.status, u.id]); a = await acctOf(u.id); } else await q('UPDATE broker_accounts SET updated_at = now() WHERE user_id = $1', [u.id]); } catch (e){}
     }
-    const account = { status: a.status, label: ACCOUNT_LABEL[a.status] || a.status, accountNumber: a.account_number, openedAt: a.created_at };
+    const account = { status: a.status, label: ACCOUNT_LABEL[a.status] || a.status, accountNumber: a.account_number, openedAt: a.created_at,
+      connect: a.kind === 'connect' ? { tradingOn: /(^|\s)trading(\s|$)/.test(a.scope || ''), connectedAt: a.connected_at, env: config.alpaca.connect.env } : null };
     if (a.status !== 'ACTIVE') return ok(res, Object.assign(base, { account }));
-    const [trading, positions, banks] = await Promise.all([alpaca.tradingAccount(a.alpaca_id), alpaca.positions(a.alpaca_id), alpaca.listAch(a.alpaca_id).catch(() => [])]);
+    let trading, positions, banks;
+    try { [trading, positions, banks] = await Promise.all([alpaca.tradingAccount(a.alpaca_id), alpaca.positions(a.alpaca_id), alpaca.listAch(a.alpaca_id).catch(() => [])]); }
+    catch (e){ if (e.reconnect) return ok(res, Object.assign(base, { account: Object.assign(account, { status: 'RECONNECT', label: ACCOUNT_LABEL.RECONNECT }) })); throw e; }
     const orders = (await q('SELECT * FROM real_orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50', [u.id])).rows.map(orderView);
     const transfers = (await q('SELECT * FROM real_transfers WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20', [u.id])).rows.map(t => ({ id: t.id, direction: t.direction, amount: Number(t.amount), status: t.status, createdAt: t.created_at }));
     const out = await outstanding(u.id);
@@ -131,9 +159,112 @@ function mount(app, d){
       orders, transfers, instant: await instantInfo(u.id, 'u_' + u.id, a) }));
   }));
 
+  /* ---------- Alpaca Connect: connect, callback, disconnect ---------- */
+  app.post('/api/real/connect/start', wrap(async (req, res) => {
+    const u = await needReal(req, res); if (!u) return;
+    if (!connectOn()) return bad(res, "Connecting an Alpaca account isn't available on this site.", 404);
+    if (!alpaca.connectReady()) return bad(res, "Connecting Alpaca accounts isn't switched on yet. Please check back soon.");
+    if (u.acting_admin) return bad(res, "An Alpaca account can't be connected while acting as a member.", 403);
+    const cur = await acctOf(u.id);
+    if (cur && cur.kind !== 'connect') return bad(res, 'You already have a brokerage account opened through Pocket.');
+    const nonce = crypto.randomBytes(24).toString('hex');
+    await q(`DELETE FROM oauth_states WHERE user_id = $1 OR created_at < now() - interval '15 minutes'`, [u.id]);
+    await q('INSERT INTO oauth_states (nonce, user_id) VALUES ($1, $2)', [nonce, u.id]);
+    funnel(u.id, 'started');
+    const c = config.alpaca.connect;
+    ok(res, { url: c.authorizeUrl + '?' + new URLSearchParams({ response_type: 'code', client_id: c.clientId, redirect_uri: redirectUri(), state: nonce, scope: 'trading', env: c.env }).toString() });
+  }));
+  /* Alpaca sends the member back here after they approve (or cancel). The one-time state ties it to the
+     member who started it, in this browser, within 15 minutes. */
+  app.get('/api/alpaca/callback', wrap(async (req, res) => {
+    const back = r => res.redirect(302, '/#/connect/' + r);
+    if (!config.realMoney || !connectOn() || !alpaca.connectReady()) return back('off');
+    const u = await d.currentUser(req); if (!u) return back('signin');
+    if (u.acting_admin) return back('error');
+    const nonce = String(req.query.state || '');
+    const st = /^[a-f0-9]{48}$/.test(nonce) ? (await q('DELETE FROM oauth_states WHERE nonce = $1 AND user_id = $2 RETURNING created_at', [nonce, u.id])).rows[0] : null;
+    if (!st || Date.now() - new Date(st.created_at).getTime() > 15 * 60000) return back('expired');
+    if (req.query.error) return back('denied');
+    const code = String(req.query.code || '').slice(0, 500); if (!code) return back('error');
+    let t, acct;
+    try { t = await alpaca.exchangeCode(code, redirectUri()); acct = await alpaca.accountWithToken(t.token); } catch (e){ return back('error'); }
+    if (!acct || !acct.id) return back('error');
+    const other = (await q('SELECT user_id FROM broker_accounts WHERE alpaca_id = $1', [acct.id])).rows[0];
+    if (other && other.user_id !== u.id) return back('taken');
+    const cur = await acctOf(u.id);
+    if (cur && cur.kind !== 'connect') return back('hasaccount');
+    if (cur && cur.alpaca_id !== acct.id && (await q('SELECT 1 FROM real_orders WHERE user_id = $1 AND status = ANY($2) LIMIT 1', [u.id, OPEN_ORDER])).rows.length) return back('openorders');
+    const sealed = totp.seal(t.token, config.appSecret), status = String(acct.status || 'ACTIVE').toUpperCase();
+    if (cur) await q(`UPDATE broker_accounts SET alpaca_id = $2, account_number = $3, status = $4, oauth_token = $5, scope = $6, connected_at = now(), updated_at = now(), active_since = CASE WHEN $4 = 'ACTIVE' THEN coalesce(active_since, now()) ELSE active_since END WHERE user_id = $1`, [u.id, acct.id, acct.account_number || null, status, sealed, t.scope]);
+    else await q(`INSERT INTO broker_accounts (user_id, alpaca_id, account_number, status, active_since, kind, oauth_token, scope, connected_at) VALUES ($1, $2, $3, $4, $5, 'connect', $6, $7, now())`, [u.id, acct.id, acct.account_number || null, status, status === 'ACTIVE' ? new Date() : null, sealed, t.scope]);
+    tokenCache.clear(); funnel(u.id, 'connected');
+    if (d.securityEvent) d.securityEvent(req, u.id, 'brokerage', 'Alpaca account connected', "Your Alpaca account was connected to Pocket Investing. If this wasn't you, disconnect it in Settings and change your password.");
+    back(/(^|\s)trading(\s|$)/.test(t.scope) ? 'ok' : 'viewonly');
+  }));
+  /* Setup reminders (item 128): a day after a member went to Alpaca or started connecting without finishing, and again
+     after 3 days. Email (setup reminders setting) and phone (if notifications are on and it isn't quiet hours). */
+  const NUDGE = [
+    { col: 'nudge1_at', after: '1 day', subject: 'Your Alpaca account may be ready', lines: ["If Alpaca has approved your account, you can connect it to Pocket in about a minute.", 'Your money stays at Alpaca, and you approve every trade.'], push: 'If Alpaca approved your account, connect it in one tap.' },
+    { col: 'nudge2_at', after: '3 days', subject: 'Still want to connect your Alpaca account?', lines: ["You started connecting your Alpaca account a few days ago. Pick up where you left off whenever you're ready.", 'Questions? Just reply to this email.'], push: 'Pick up where you left off connecting Alpaca.' }
+  ];
+  async function nudgeTick(){
+    if (!connectOn() || !alpaca.connectReady()) return;
+    for (const [i, n] of NUDGE.entries()){
+      const rows = (await q(`UPDATE connect_funnel f SET ${n.col} = now() WHERE f.user_id IN (
+          SELECT f2.user_id FROM connect_funnel f2 JOIN users u ON u.id = f2.user_id
+          WHERE f2.connected_at IS NULL AND f2.${n.col} IS NULL ${i ? "AND f2.nudge1_at < now() - interval '1 day'" : ''} AND NOT u.disabled
+            AND greatest(f2.signup_clicked_at, f2.has_account_at, f2.started_at) < now() - interval '${n.after}'
+            AND NOT EXISTS (SELECT 1 FROM broker_accounts b WHERE b.user_id = f2.user_id) LIMIT 50) RETURNING f.user_id`)).rows;
+      for (const r of rows){
+        if (d.notices) d.notices.later(r.user_id, 'setup', n.subject, n.lines, { label: 'Connect Alpaca', url: config.appUrl + '/#/connect' }, { delayMin: 0 }).catch(() => {});
+        try {
+          const prof = (await q('SELECT data FROM doc_profiles WHERE id = $1', ['u_' + r.user_id])).rows[0];
+          if (d.push && d.push.allowed(prof && prof.data, 'setup')) d.push.send(d.pool, ['u_' + r.user_id], { title: 'Pocket Investing', body: n.push, url: '/#/connect', tag: 'connect-reminder' }).catch(() => {});
+        } catch (e){}
+      }
+    }
+  }
+  if (config.realMoney) setInterval(() => nudgeTick().catch(e => console.error('connect reminders', e.message)), 10 * 60000).unref();
+  app.post('/api/admin/real/funnel/remind', wrap(async (req, res) => { if (!(await needAdmin(req, res))) return; await nudgeTick(); ok(res); }));
+  d.connectNudgeTick = nudgeTick;
+  /* Funnel steps the app reports: the connect screen was seen, the member went to Alpaca's sign-up, or said they already have an account. */
+  app.post('/api/real/connect/event', wrap(async (req, res) => {
+    const u = await needUser(req, res); if (!u) return;
+    const step = String(req.body.step || ''); if (!['viewed', 'signup', 'have'].includes(step)) return bad(res, 'Unknown step.');
+    if (connectOn() && !u.acting_admin) await funnel(u.id, step);
+    ok(res);
+  }));
+  /* Admin: how members move through connecting (item 129). */
+  app.get('/api/admin/real/funnel', wrap(async (req, res) => {
+    if (!(await needAdmin(req, res))) return;
+    const days = Math.min(365, Math.max(1, +req.query.days || 90));
+    const c = (await q(`SELECT count(*)::int members,
+        count(f.viewed_at)::int viewed, count(coalesce(f.signup_clicked_at, f.has_account_at))::int to_alpaca, count(f.signup_clicked_at)::int signup, count(f.has_account_at)::int have,
+        count(f.started_at)::int started, count(f.connected_at)::int connected, count(f.first_trade_at)::int traded,
+        count(f.nudge1_at)::int nudged1, count(f.nudge2_at)::int nudged2,
+        count(*) FILTER (WHERE f.nudge1_at IS NOT NULL AND f.connected_at > f.nudge1_at)::int after_nudge
+      FROM users u LEFT JOIN connect_funnel f ON f.user_id = u.id
+      WHERE NOT coalesce(u.is_test, false) AND u.created_at > now() - ($1 || ' days')::interval`, [String(days)])).rows[0];
+    const now = (await q(`SELECT count(*) FILTER (WHERE kind = 'connect' AND status = 'ACTIVE')::int active, count(*) FILTER (WHERE kind = 'connect' AND status = 'RECONNECT')::int reconnect FROM broker_accounts`)).rows[0];
+    const med = (await q(`SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM connected_at - coalesce(signup_clicked_at, has_account_at, started_at))) s FROM connect_funnel WHERE connected_at IS NOT NULL`)).rows[0].s;
+    ok(res, { days, on: connectOn(), counts: c, now, medianHoursToConnect: med == null ? null : Math.round(med / 360) / 10 });
+  }));
+  app.post('/api/real/disconnect', wrap(async (req, res) => {
+    const u = await needUser(req, res); if (!u) return;
+    const a = await acctOf(u.id); if (!a || a.kind !== 'connect') return bad(res, 'No Alpaca account is connected.');
+    /* orders still open at Alpaca keep running there; Pocket just stops following them */
+    await q(`UPDATE real_orders SET status = 'disconnected', message = 'Your Alpaca account was disconnected before this order finished. Check its status in Alpaca.', updated_at = now() WHERE user_id = $1 AND status = ANY($2)`, [u.id, OPEN_ORDER]);
+    await q(`UPDATE real_copy_requests SET status = 'expired', reason = 'Alpaca account disconnected' WHERE follower_user = $1 AND status = 'pending'`, [u.id]).catch(() => {});
+    await q('DELETE FROM broker_accounts WHERE user_id = $1', [u.id]);
+    tokenCache.clear();
+    if (d.securityEvent) d.securityEvent(req, u.id, 'brokerage', 'Alpaca account disconnected', "Your Alpaca account was disconnected from Pocket Investing. Pocket can no longer see it or place trades in it. If this wasn't you, change your password.");
+    ok(res);
+  }));
+
   const clean = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
   app.post('/api/real/account', wrap(async (req, res) => {
     const u = await needReal(req, res); if (!u) return;
+    if (connectOn() && !(u.is_test && config.alpaca.env === 'sandbox')) return bad(res, 'Connect your Alpaca account from Portfolio instead.');
     if (await acctOf(u.id)) return bad(res, 'You already have a brokerage account application.');
     const b = Object.assign({}, req.body || {});
     /* the brokerage account uses the member's confirmed Pocket email (test accounts in the sandbox excepted) */
@@ -167,6 +298,7 @@ function mount(app, d){
 
   app.post('/api/real/bank', wrap(async (req, res) => {
     const x = await needActive(req, res); if (!x) return;
+    if (x.a.kind === 'connect') return bad(res, MANAGE_IN_ALPACA);
     if (!(await stepUp(req, res, x.u.id))) return;
     const b = req.body || {};
     let body;
@@ -184,10 +316,11 @@ function mount(app, d){
     if (d.securityEvent) d.securityEvent(req, x.u.id, 'bank', 'Bank account linked', x.u.is_test ? null : 'A bank account was linked to your Pocket brokerage account. Withdrawals are paused for 48 hours. If this wasn\'t you, contact us right away.');
     ok(res, { id: r.id, status: r.status });
   }));
-  app.post('/api/real/bank/remove', wrap(async (req, res) => { const x = await needActive(req, res); if (!x) return; await alpaca.deleteAch(x.a.alpaca_id, String(req.body.id || '')); ok(res); }));
+  app.post('/api/real/bank/remove', wrap(async (req, res) => { const x = await needActive(req, res); if (!x) return; if (x.a.kind === 'connect') return bad(res, MANAGE_IN_ALPACA); await alpaca.deleteAch(x.a.alpaca_id, String(req.body.id || '')); ok(res); }));
 
   app.post('/api/real/transfer', wrap(async (req, res) => {
     const x = await needActive(req, res); if (!x) return;
+    if (x.a.kind === 'connect') return bad(res, MANAGE_IN_ALPACA);
     const dir = req.body.direction === 'out' ? 'OUTGOING' : 'INCOMING';
     if (dir === 'OUTGOING' && !(await stepUp(req, res, x.u.id))) return;
     const amount = Math.round(Number(req.body.amount) * 100) / 100;
@@ -221,6 +354,7 @@ function mount(app, d){
   app.post('/api/real/order', wrap(async (req, res) => {
     const x = await needActive(req, res); if (!x) return;
     if (await getSetting('realPaused', false)) return bad(res, 'Trading is paused right now. Please try again later.');
+    if (x.a.kind === 'connect' && !/(^|\s)trading(\s|$)/.test(x.a.scope || '')) return bad(res, 'Pocket has view-only access to your Alpaca account. Reconnect it and allow trading to place orders.');
     const sym = String(req.body.sym || ''); if (!Market.MAP[sym]) return bad(res, "That stock isn't available yet.");
     const side = req.body.side === 'sell' ? 'sell' : 'buy';
     const qty = req.body.qty != null ? Math.floor(Number(req.body.qty) * 1e6) / 1e6 : null, notional = req.body.notional != null ? Math.floor(Number(req.body.notional) * 100) / 100 : null;
@@ -246,6 +380,7 @@ function mount(app, d){
     }
     const row = (await q('SELECT * FROM real_orders WHERE id = $1', [id])).rows[0];
     if (row.status === 'filled' && d.onOrderUpdate) d.onOrderUpdate(row, 'filled', Number(row.filled_qty || 0), Number(row.filled_avg_price || 0)).catch(e => console.error('copy hook', e.message));
+    funnel(x.u.id, 'traded');
     ok(res, { order: orderView(row) });
   }));
   app.post('/api/real/cancel', wrap(async (req, res) => {
@@ -276,6 +411,7 @@ function mount(app, d){
 
   app.get('/api/real/documents', wrap(async (req, res) => {
     const x = await needActive(req, res); if (!x) return;
+    if (x.a.kind === 'connect') return ok(res, { documents: [], connected: true });
     const docs = (await alpaca.listDocuments(x.a.alpaca_id)) || [];
     ok(res, { documents: docs.slice(0, 60).map(d => ({ id: d.id, type: d.type, date: d.date || d.created_at, name: d.name || d.type })) });
   }));
@@ -394,7 +530,7 @@ function startSync(d){
   setInterval(async () => {
     if (!alpaca.configured()) return;
     try {
-      for (const a of (await q(`SELECT * FROM broker_accounts WHERE status NOT IN ('ACTIVE','REJECTED','DISABLED','ACCOUNT_CLOSED')`)).rows){
+      for (const a of (await q(`SELECT * FROM broker_accounts WHERE status NOT IN ('ACTIVE','REJECTED','DISABLED','ACCOUNT_CLOSED','RECONNECT')`)).rows){
         try { const r = await alpaca.getAccount(a.alpaca_id); if (r.status && r.status !== a.status){ await q(`UPDATE broker_accounts SET status = $1, updated_at = now(), active_since = CASE WHEN $1 = 'ACTIVE' THEN now() ELSE active_since END WHERE user_id = $2`, [r.status, a.user_id]); sendTo(a.user_id, { type: 'real', what: 'account', status: r.status }); } } catch (e){}
       }
       const pend = (await q(`SELECT t.*, b.alpaca_id FROM real_transfers t JOIN broker_accounts b ON b.user_id = t.user_id WHERE NOT (t.status = ANY($1))`, [DONE_TRANSFER])).rows;

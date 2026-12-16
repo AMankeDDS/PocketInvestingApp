@@ -39,7 +39,7 @@ function deleteSheet(){
   const real = Store.site.realMoney;
   openModal(`<header><h2>Delete your account</h2><button class="x" data-close aria-label="Close">×</button></header>
     <p>This permanently removes your profile, portfolio, posts, votes and activity. If you own a group with other members, transfer ownership first.</p>
-    ${real ? '<div class="banner text" style="margin-bottom:12px;font-size:14px"><b>Brokerage account.</b> Sell your holdings and withdraw your full balance first. Deleting then closes your brokerage account; the broker keeps the records the law requires.</div>' : ''}
+    ${real ? (ui.real && ui.real.account && ui.real.account.connect ? '<div class="banner text" style="margin-bottom:12px;font-size:14px"><b>Alpaca account.</b> Deleting removes Pocket\'s access to your Alpaca account. Your Alpaca account, money and holdings stay at Alpaca.</div>' : '<div class="banner text" style="margin-bottom:12px;font-size:14px"><b>Brokerage account.</b> Sell your holdings and withdraw your full balance first. Deleting then closes your brokerage account; the broker keeps the records the law requires.</div>') : ''}
     <div class="field"><label for="del-p">Your password</label><input class="input" id="del-p" type="password" autocomplete="current-password"></div>
     ${Store.twofa ? '<div class="field"><label for="del-c">Code from your authenticator app</label><input class="input num" id="del-c" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>' : ''}
     <div class="field"><label for="del-t">Type DELETE to confirm</label><input class="input" id="del-t" autocomplete="off" autocapitalize="characters"></div>

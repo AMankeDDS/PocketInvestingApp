@@ -111,6 +111,7 @@ const Store = (() => {
   async function loadMe(){
     me = await fetch('/api/me', { cache:'no-store', credentials:'same-origin' }).then(r => r.json());
     if (me.needsAdult) setTimeout(() => { if (typeof adultSheet === 'function') adultSheet(); }, 900);
+    else if (me.legal) setTimeout(() => { if (typeof termsUpdateSheet === 'function') termsUpdateSheet(me.legal); }, 900);
     if (!viewSaved){ myPid = me.signedIn ? me.pid : null; canWrite = !!me.signedIn; canEdit = !!me.isAdmin; }
     else viewSaved = { myPid: me.signedIn ? me.pid : null, canWrite: !!me.signedIn, canEdit: !!me.isAdmin };
   }
@@ -337,11 +338,13 @@ const Store = (() => {
     twofaEnable: async code => { const r = await http('POST', '/api/2fa/enable', { code }); await loadMe(); emit(); return r; },
     twofaDisable: async code => { await http('POST', '/api/2fa/disable', { code }); await loadMe(); emit(); },
     real: {
-      copyRequests: () => http('GET', '/api/real/copy-requests'), decideCopy: (id, decision, fraction) => http('POST', `/api/real/copy/${id}/decide`, { decision, fraction }),
+      copyRequests: () => http('GET', '/api/real/copy-requests'), decideCopy: (id, decision, fraction, account) => http('POST', `/api/real/copy/${id}/decide`, { decision, fraction, account }),
+      linked: () => http('GET', '/api/real/linked'), linkConnect: o => http('POST', '/api/real/linked/connect', o || {}), linkSync: after => http('POST', '/api/real/linked/sync', { afterConnect: !!after }), linkDisconnect: id => http('POST', '/api/real/linked/disconnect', { id }), linkOrder: o => http('POST', '/api/real/linked/order', o),
       summary: () => http('GET', '/api/real/summary'), open: f => http('POST', '/api/real/account', f),
       bank: o => http('POST', '/api/real/bank', o), unbank: id => http('POST', '/api/real/bank/remove', { id }),
       transfer: (direction, amount, code) => http('POST', '/api/real/transfer', { direction, amount, code }),
       order: o => http('POST', '/api/real/order', o), cancel: id => http('POST', '/api/real/cancel', { id }),
+      connect: () => http('POST', '/api/real/connect/start'), event: step => http('POST', '/api/real/connect/event', { step }), disconnect: () => http('POST', '/api/real/disconnect'),
       docs: () => http('GET', '/api/real/documents'), quotes: syms => http('GET', '/api/real/quotes?symbols=' + encodeURIComponent(syms.join(',')))
     },
     logout: async () => { await fetch('/api/logout', { method:'POST', credentials:'same-origin' }); await loadMe(); emit(); reconnect(); },
@@ -528,7 +531,7 @@ const STATUS = { pending: ['Waiting for review', 'ember'], confirmed: ['Confirme
 /* ---------- track records ---------- */
 const RISK_WORD = s => s <= 2 ? 'Low' : s <= 4 ? 'Moderate' : s <= 6 ? 'High' : 'Very high';
 
-const RSTATUS = { new:'Sent', accepted:'Sent', pending_new:'Sent', accepted_for_bidding:'Sent', held:'Sent', calculated:'Sent', done_for_day:'Sent', partially_filled:'Partly filled', filled:'Filled', canceled:'Canceled', pending_cancel:'Canceling', expired:'Expired', rejected:'Rejected', sending:'Sending', replaced:'Replaced', stopped:'Stopped', suspended:'Paused' };
+const RSTATUS = { new:'Sent', accepted:'Sent', pending_new:'Sent', accepted_for_bidding:'Sent', held:'Sent', calculated:'Sent', done_for_day:'Sent', partially_filled:'Partly filled', filled:'Filled', canceled:'Canceled', pending_cancel:'Canceling', expired:'Expired', rejected:'Rejected', sending:'Sending', replaced:'Replaced', stopped:'Stopped', suspended:'Paused', disconnected:'Check its status in Alpaca' };
 
 const ROPEN = ['new','accepted','pending_new','partially_filled','accepted_for_bidding','held','pending_cancel','calculated','done_for_day','sending'];
 
@@ -635,7 +638,7 @@ Store.onReal(m => {
   if (m.what === 'order' && m.status === 'filled') toast(`Filled: ${m.side === 'buy' ? 'bought' : 'sold'} ${shs(m.filledQty)} ${m.sym} at ${usd(m.filledPrice)}.`, { ms: 7000 });
   else if (m.what === 'order' && ['canceled','rejected','expired'].includes(m.status)) toast(`Your ${m.sym} order was ${m.status}.`, { ms: 7000 });
   else if (m.what === 'transfer') toast(`${m.direction === 'INCOMING' ? 'Deposit' : 'Withdrawal'} of ${usd(m.amount)}: ${(TSTATUS[m.status] || m.status).toLowerCase()}.`, { ms: 7000 });
-  else if (m.what === 'account') toast(m.status === 'ACTIVE' ? 'Your brokerage account is approved and active.' : 'Your brokerage account status changed.', { ms: 7000 });
+  else if (m.what === 'account') toast(m.status === 'ACTIVE' ? 'Your brokerage account is approved and active.' : m.status === 'RECONNECT' ? 'Pocket lost access to your Alpaca account. Reconnect it in Settings.' : 'Your brokerage account status changed.', { ms: 7000 });
   if (route().name === 'portfolio' && ui.homeTab === 'real') loadReal(); else ui.real = null;
 });
 

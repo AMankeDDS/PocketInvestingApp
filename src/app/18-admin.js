@@ -143,13 +143,28 @@ function adminMetrics(){
 
 async function loadAdmin(){ Store.http('GET', '/api/admin/security').then(r => { ui.asec = r; render(); }, () => {}); try { ui.admin = await Store.http('GET', '/api/admin/overview'); } catch(e){ errToast(e); ui.admin = { users:[], invites:[], feedback:[], errors:[], inviteOnly:true, announcement:null }; } render(); }
 
+/* Item 129: how members get from sign-up to a connected Alpaca account and a first trade. */
+function adminFunnel(){
+  if (!Store.site.alpacaConnect) return '';
+  const F = ui.afun;
+  if (!F){ ui.afun = 'loading'; Store.http('GET', '/api/admin/real/funnel?days=' + (ui.afunDays || 90)).then(r => { ui.afun = r; render(); }, e => { ui.afun = { error: e.message }; render(); }); }
+  if (!F || F === 'loading') return '<section class="panel" style="padding:18px 20px;margin-bottom:14px"><h2>Connecting Alpaca</h2><div class="loading" style="min-height:8vh">Loading…</div></section>';
+  if (F.error) return `<section class="panel empty" style="margin-bottom:14px">${esc(F.error)}</section>`;
+  const C = F.counts, steps = [['Signed up', C.members], ['Saw the connect screen', C.viewed], ['Went to Alpaca or already had an account', C.to_alpaca], ['Started connecting', C.started], ['Connected', C.connected], ['First trade from Pocket', C.traded]];
+  const pc = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+  return `<section class="panel" style="padding:18px 20px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Connecting Alpaca</h2>
+    <div class="seg" role="group" aria-label="Sign-ups in the last">${[30, 90, 365].map(d => `<button class="${(F.days === d) ? 'on' : ''}" aria-pressed="${F.days === d}" data-act="afundays" data-k="${d}">${d} days</button>`).join('')}</div></div>
+    <p class="small muted">Members who signed up in the last ${F.days} days (test accounts left out). Each step shows the share of the step before it.</p>
+    <div class="list">${steps.map((x, i) => `<div class="row"><div class="grow"><b>${x[0]}</b>${i ? `<div class="small muted">${pc(x[1], steps[i - 1][1])} of the step before · ${pc(x[1], C.members)} of sign-ups</div>` : ''}</div><b class="num">${x[1]}</b></div>`).join('')}</div>
+    <p class="small muted" style="margin-top:10px">Reminders sent: ${C.nudged1} after a day, ${C.nudged2} after 3 days · ${C.after_nudge} connected after a reminder${F.medianHoursToConnect != null ? ` · median time from Alpaca to connected: ${F.medianHoursToConnect} hours` : ''}<br>Connected now: ${F.now.active}${F.now.reconnect ? ` · ${F.now.reconnect} need to reconnect` : ''}</p></section>`;
+}
 function adminReal(){
   const X = ui.areal;
   if (!X){ ui.areal = 'loading'; Store.http('GET', '/api/admin/real').then(r => { ui.areal = r; render(); }, e => { ui.areal = { error: e.message }; render(); }); return '<div class="loading" style="min-height:20vh">Loading…</div>'; }
   if (X === 'loading') return '<div class="loading" style="min-height:20vh">Loading…</div>';
   if (X.error) return `<div class="panel empty">${esc(X.error)}</div>`;
   const I = X.instant;
-  return `<section class="panel" style="padding:18px 20px"><h2>Brokerage connection</h2><p class="small muted">Alpaca ${esc(X.env)}${X.configured ? '' : ' (keys not set: add ALPACA_KEY and ALPACA_SECRET)'}</p>
+  return adminFunnel() + `<section class="panel" style="padding:18px 20px"><h2>Brokerage connection</h2><p class="small muted">Alpaca ${esc(X.env)}${X.configured ? '' : ' (keys not set: add ALPACA_KEY and ALPACA_SECRET)'}</p>
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b>Real-money trading</b><div class="seg"><button class="${X.paused ? '' : 'on'}" data-act="arpause" data-k="0">Running</button><button class="${X.paused ? 'on' : ''}" data-act="arpause" data-k="1">Paused</button></div><span class="hint">Pausing blocks new orders and instant deposits right away.</span></div></section>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:16px">
       <div class="panel" style="padding:14px 16px"><div class="small muted">Accounts</div><div class="num" style="font-size:24px;font-weight:700">${X.accounts.reduce((a, b) => a + b.n, 0)}</div><div class="small muted">${X.accounts.map(a => esc(a.status) + ' ' + a.n).join(', ') || 'None yet'}</div></div>

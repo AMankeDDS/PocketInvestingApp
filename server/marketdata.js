@@ -315,7 +315,7 @@ function mount(app, d){
     if (!(await d.needAdmin(req, res))) return;
     const steps = [];
     const step = async (name, fn) => { const t = Date.now(); try { const detail = await fn(); steps.push({ name, ok: true, ms: Date.now() - t, detail }); } catch (e){ const x = errInfo(e); steps.push({ name, ok: false, ms: Date.now() - t, status: x.status, detail: x.message }); } };
-    if (config.marketData) await step('Sign in to Alpaca', async () => { if (config.alpaca.authMode === 'legacy') return 'Using older key pair (no token needed)'; await alpaca.getToken(true); return 'Access token received'; });
+    if (config.marketData) await step('Sign in to Alpaca', async () => { if (!alpaca.brokerConfigured()) return 'Using the market data key (no Broker API sign-in)'; if (config.alpaca.authMode === 'legacy') return 'Using older key pair (no token needed)'; await alpaca.getToken(true); return 'Access token received'; });
     if (config.marketData) await step('Stock list (Broker API)', async () => { const a = await alpaca.asset('AAPL'); return `AAPL: ${a.name || 'found'}, ${a.exchange || ''}, tradable ${!!a.tradable}`; });
     if (config.marketData) await step('Price quote (Market Data)', async () => { const s = (await alpaca.snapshots(['AAPL'])) || {}; const p = snapPrice(s.AAPL); if (!p) throw new Error('No price returned for AAPL: ' + JSON.stringify(s).slice(0, 200)); return `AAPL last price $${p}`; });
     if (config.marketData) await step('News for AAPL', async () => { const r = await alpaca.news(['AAPL'], 3); const list = (r && r.news) || []; if (!list.length) throw new Error('Request worked but returned no headlines: ' + JSON.stringify(r).slice(0, 200)); return `${list.length} headlines, newest: "${String(list[0].headline).slice(0, 90)}"`; });

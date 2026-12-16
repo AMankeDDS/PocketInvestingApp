@@ -31,7 +31,7 @@ function navScroll(){
 }
 function navLabel(h){
   const parts = String(h || '').replace(/^#\/?/, '').split('/'), n = parts[0] || 'home', a = parts[1] ? decodeURIComponent(parts[1]) : '';
-  const name = { home:'Home', explore:'Explore', feed:'Feed', portfolio:'Portfolio', groups:'Groups', inbox:'Approvals', notifications:'Notifications', markets:'Search', security:'Two-step sign-in', statements:'Statements', documents:'Documents', help:'Help', alerts:'Price alerts', badges:'Badges', settings:'Settings', digest:'Weekly recap', admin:'Beta admin', metrics:'Pilot metrics', demo:'Demo controls', open:'Open your account' }[n];
+  const name = { home:'Home', explore:'Explore', feed:'Feed', portfolio:'Portfolio', groups:'Groups', inbox:'Approvals', notifications:'Notifications', markets:'Search', security:'Two-step sign-in', statements:'Statements', documents:'Documents', help:'Help', alerts:'Price alerts', badges:'Badges', settings:'Settings', digest:'Weekly recap', admin:'Beta admin', metrics:'Pilot metrics', demo:'Demo controls', open:'Open your account', connect:'Connect Alpaca', linked:'Linked brokerages', terms:'Terms', privacy:'Privacy', disclosures:'Disclosures', legal:'Terms' }[n];
   if (n === 'stock') return a || 'Stock';
   if (n === 'group'){ const g = typeof Store !== 'undefined' && Store.get('groups', a); return g ? g.name : 'Group'; }
   if (n === 'u') return a === Store.myPid ? 'Profile' : (Store.displayName(a) || 'Profile');
@@ -97,6 +97,8 @@ function render(){
     case 'demo': html = vDemo(); break;
     case 'notifications': html = vNotifications(); break;
     case 'open': html = vOpenAccount(); break;
+    case 'connect': html = vConnect(r.a); break;
+    case 'linked': html = vLinkedDone(); break;
     case 'markets': html = vMarkets(); break;
     case 'security': html = vSecurity(); break;
     case 'verify': html = vVerifyEmail(r.a); break;
@@ -114,6 +116,8 @@ function render(){
     case 'join': html = Store.signedIn ? vHome() : vOnboard(); break;
     case 'terms': html = vLegal('terms'); break;
     case 'privacy': html = vLegal('privacy'); break;
+    case 'disclosures': html = vLegal('disclosures'); break;
+    case 'legal': html = vLegal(['subscription', 'referral'].includes(r.a) ? r.a : 'terms'); break;
     case 'admin': html = vAdmin(); break;
     case 'settings': html = vSettings(r.a); break;
     case 'invite': html = vInvite(r.a, r.b); break;

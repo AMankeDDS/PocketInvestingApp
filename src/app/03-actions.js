@@ -74,7 +74,7 @@ async function act(el, ev){ /* eslint-disable-line */
       const c = id => { const e = document.getElementById(id); return e ? e.checked : true; };
       const muted = Store.myGroups().filter(g => !c('n-g-' + g.id)).map(g => g.id);
       await Store.setNotifPrefs({ weeklyRecap: $('#n-wr') ? c('n-wr') : true, approvals: c('n-ap'), votes: c('n-vo'), social: c('n-so'), news: $('#n-nw') ? c('n-nw') : false, approvalsInQuiet: c('n-aq'), mutedGroups: muted, quiet: { on: c('n-qon'), start: $('#n-qs').value, end: $('#n-qe').value }, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-      if ($('#e-ap')) { await Store.http('POST', '/api/email/prefs', { approvals: c('e-ap'), alerts: c('e-al'), support: c('e-su'), votes: c('e-vo'), mentions: c('e-me'), recap: c('e-re') }); if (Store.refreshMe) await Store.refreshMe(); }
+      if ($('#e-ap')) { await Store.http('POST', '/api/email/prefs', { approvals: c('e-ap'), alerts: c('e-al'), support: c('e-su'), votes: c('e-vo'), mentions: c('e-me'), recap: c('e-re'), ...($('#e-se') ? { setup: c('e-se') } : {}) }); if (Store.refreshMe) await Store.refreshMe(); }
       toast('Notification settings saved.');
     });
     case 'adm-spend': return busy(async () => { const m = document.getElementById('ms-m').value, amt = Number(document.getElementById('ms-a').value); await Store.http('POST', '/api/admin/metrics/adspend', { month: m, amount: amt }); ui.ametrics = null; toast('Ad spend saved.'); render(); });
@@ -95,7 +95,7 @@ async function act(el, ev){ /* eslint-disable-line */
     });
     case 'adm-newinv': return newInviteSheet();
     case 'adm-invtoggle': return busy(async () => { await Store.http('POST', '/api/admin/invite', { code: el.dataset.k, op: 'toggle' }); await loadAdmin(); });
-    case 'rcopy': return busy(async () => { const k = el.dataset.k; const r = await Store.real.decideCopy(el.dataset.id, k === 'decline' ? 'decline' : 'approve', k === 'half' ? 'half' : 'full'); ui.realReq = null; ui.real = null; toast(k === 'decline' ? 'Declined.' : 'Order placed in your brokerage account.'); render(); });
+    case 'rcopy': return busy(async () => { const k = el.dataset.k, sel = document.getElementById('rca-' + el.dataset.id); const r = await Store.real.decideCopy(el.dataset.id, k === 'decline' ? 'decline' : 'approve', k === 'half' ? 'half' : 'full', sel ? sel.value : undefined); ui.realReq = null; ui.real = null; toast(k === 'decline' ? 'Declined.' : 'Order placed in your brokerage account.'); render(); });
     case 'actstop': return busy(async () => { await Store.http('POST', '/api/act-as/stop', {}); location.hash = '#/admin'; location.reload(); });
     case 'adm-actas': return busy(async () => { const code = adminCode(); if (code === false) return; await Store.http('POST', '/api/admin/act-as', { userId: el.dataset.id, code }); location.hash = '#/portfolio'; location.reload(); });
     case 'adm-mktest': return busy(async () => { const r = await Store.http('POST', '/api/admin/test-accounts', { count: +$('#tt-n').value, deposit: +$('#tt-d').value }); ui.atest = null; toast(`Created ${r.made.length} test account${r.made.length === 1 ? '' : 's'}. Brokerage approval, bank and deposit finish in the background.`); render(); });
@@ -141,6 +141,7 @@ async function act(el, ev){ /* eslint-disable-line */
     case 'trade': ev.preventDefault();
       if (Store.site.realMoney){ const R = ui.real;
         if (R && R.account && R.account.status === 'ACTIVE' && R.balances) return rTradeSheet(el.dataset.sym || 'AAPL', el.dataset.side || 'buy');
+        if (isConnectSite() && R && (!R.account || R.account.status === 'RECONNECT' || (R.account.connect && !R.account.connect.tradingOn))) return connectFirstSheet(el.dataset.sym);
         if (R && !R.account){ toast('Open your brokerage account first.'); location.hash = '#/portfolio'; return; }
         toast('Loading your brokerage account…'); location.hash = '#/portfolio'; if (!R) loadReal(); return; }
       if (!Store.get('portfolios', Store.myPid)) return toast('Create your demo account first.'); return tradeSheet({ sym: el.dataset.sym, side: el.dataset.side, gid: el.dataset.gid });

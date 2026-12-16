@@ -8,7 +8,7 @@ function vHelp(){
     ['How do groups work?', 'Groups have roles, proposals and votes. Join one from Groups, or start your own from a template. Members approve each copied trade; a pooled club trades its shared account only by member vote.'],
     ['What are club books and statements?', 'Clubs can track dues, withdrawals and valuations with unit values, run meetings, and send members monthly statements. Find them on the Club books tab of a group, and your statements in Profile, Statements.'],
     ['Is there an app?', 'Pocket works in your phone\'s browser. Add it to your Home Screen and it opens full screen, with notifications for approvals and alerts. iPhone and Android apps are coming soon.'],
-    ['Can I use my existing brokerage account?', 'Not yet. Connecting an account you already have at another brokerage is coming soon.' + (Store.site.realMoney ? ' For now, you open an account through Pocket with our brokerage partner, Alpaca.' : '')],
+    ['Can I use my existing brokerage account?', Store.site.alpacaConnect ? 'Yes, if it is at Alpaca: connect it from Portfolio. Pocket never sees your Alpaca password, and your money stays at Alpaca. Connecting accounts at other brokerages is coming later.' : 'Not yet. Connecting an account you already have at another brokerage is coming soon.' + (Store.site.realMoney ? ' For now, you open an account through Pocket with our brokerage partner, Alpaca.' : '')],
     ['How do I protect my account?', 'Turn on two-step sign-in in your Profile. It adds a code from an authenticator app when you sign in, and it is required for club officers and real-money withdrawals.'],
     ['I found a problem or have an idea', 'Use the Feedback button on any screen. It sends your note straight to the Pocket team, with the page you were on.']
   ];
@@ -27,7 +27,7 @@ function gettingStarted(){
   let off = ''; try { off = localStorage.getItem('pi_onb_off') || ''; } catch(e){}
   if (off === Store.myPid) return '';
   const p = Store.get('profiles', Store.myPid) || {}, me = Store.myPid;
-  const items = [['Add a short bio to your profile', !!(p.bio && p.bio.trim()), '#/u/' + me], Store.site.realMoney ? ['Open your brokerage account and make a first trade', !!(ui.real && ui.real.orders && ui.real.orders.length), '#/portfolio'] : ['Make a practice trade', Store.all('trades').some(t => t.pid === me), '#/markets'],
+  const items = [['Add a short bio to your profile', !!(p.bio && p.bio.trim()), '#/u/' + me], Store.site.realMoney ? [Store.site.alpacaConnect ? 'Connect your Alpaca account and make a first trade' : 'Open your brokerage account and make a first trade', !!(ui.real && ui.real.orders && ui.real.orders.length), '#/portfolio'] : ['Make a practice trade', Store.all('trades').some(t => t.pid === me), '#/markets'],
     ['Follow an investor', Store.all('follows').some(f => f.from === me), '#/discover'], ['Join or start a group', Store.myGroups().length > 0, '#/groups'], ['Turn on two-step sign-in', Store.twofa, '#/u/' + me]];
   const done = items.filter(i => i[1]).length; if (done === items.length) return '';
   return `<section class="block"><header style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>Getting started</h2><span class="small muted">${done} of ${items.length} done · <button class="linkbtn small" data-act="onboff">Hide</button></span></header>
@@ -53,7 +53,8 @@ function vOnboard(){
     { h:'Invest on your own, or together.', p:real ? 'Trade in your own brokerage account, follow investors, and join groups where members vote on strategy and copy the Lead Trader\'s trades.' : `Trade, follow investors, and join groups where members vote on strategy and copy the Lead Trader's trades. You start with ${usd(Store.START_CASH, 0)} in ${practice}.` },
     { h:'Your money, your call.', p:'You choose who to follow and how copying works. Today, when a Lead Trader or an investor you copy makes a trade, you get a request sized to your own account, and you approve, take half, or skip it within the time window the group sets. Late-day trades can be bought at the next open.' },
     { h:'How do you like to invest?', p:'We use this to suggest groups that fit your style. You can change it any time.' },
-    real ? { h:'Your brokerage account.', p:`After you sign up, open your account at our broker partner, which holds your money and verifies your identity. It takes a few minutes.${test ? ' This is the test environment, so the account, deposits and trades are simulated.' : ''}` }
+    real && S.alpacaConnect ? { h:'Your Alpaca account.', p:`After you sign up, connect the brokerage account you already have at Alpaca, or open one there first. Your money stays at Alpaca and Pocket never sees your Alpaca password.${S.alpacaConnect.env === 'paper' ? ' This is the test environment, so it connects an Alpaca paper trading account.' : ''}` }
+    : real ? { h:'Your brokerage account.', p:`After you sign up, open your account at our broker partner, which holds your money and verifies your identity. It takes a few minutes.${test ? ' This is the test environment, so the account, deposits and trades are simulated.' : ''}` }
       : { h:'Practice first. Real money is coming.', p:`Everything here uses ${practice}. When real-money accounts launch, you'll open a brokerage account through our registered broker partner, which holds your money and verifies your identity.` }
   ];
   const i = Math.min(ui.onb, steps.length - 1), s = steps[i];
@@ -62,7 +63,7 @@ function vOnboard(){
     <div class="small muted" style="margin-top:18px">Step ${i + 1} of ${steps.length}</div>
     <h1 style="margin-top:6px">${s.h}</h1><p class="muted">${s.p}</p>
     ${i === 2 ? `<div class="list" style="margin:16px 0">${Object.entries(RISK).map(([k, [a, b]]) => `<button class="row" data-act="risk" data-k="${k}" style="width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:${ui.risk === k ? 'var(--blue-soft)' : 'transparent'}" aria-pressed="${ui.risk === k}"><div class="grow"><b>${a}</b><div class="small muted">${b}</div></div>${ui.risk === k ? '<span class="tag blue">Selected</span>' : ''}</button>`).join('')}</div>` : ''}
-    ${i === 3 ? (real ? `<div class="list" style="margin:16px 0"><div class="row"><div class="grow"><b>${test ? 'Test brokerage account' : 'Brokerage account'}</b><div class="small muted">Held by our broker partner, with identity verification</div></div><span class="tag">Open after sign-up</span></div>
+    ${i === 3 ? (real ? `<div class="list" style="margin:16px 0">${S.alpacaConnect ? `<div class="row"><div class="grow"><b>Your Alpaca account</b><div class="small muted">Connect it securely at Alpaca. You approve every trade.</div></div><span class="tag">Connect after sign-up</span></div>` : `<div class="row"><div class="grow"><b>${test ? 'Test brokerage account' : 'Brokerage account'}</b><div class="small muted">Held by our broker partner, with identity verification</div></div><span class="tag">Open after sign-up</span></div>`}
       <div class="row"><div class="grow"><b>Practice account</b><div class="small muted">${usd(Store.START_CASH, 0)} of practice money, included</div></div><span class="tag blue">Ready</span></div></div>`
       : `<div class="list" style="margin:16px 0"><div class="row"><div class="grow"><b>Practice account</b><div class="small muted">${usd(Store.START_CASH, 0)} to practice with</div></div><span class="tag blue">Ready</span></div>
       <div class="row"><div class="grow"><b>Brokerage account</b><div class="small muted">Held by our broker partner, with identity verification</div></div><span class="tag">Coming soon</span></div></div>`) : ''}
@@ -108,17 +109,32 @@ function showInstallTip(){
   return `<div class="banner" style="margin-bottom:16px"><div style="flex:1"><b>Keep Pocket on your home screen</b><div class="small">${ios ? 'Tap Share, then Add to Home Screen.' : 'Open your browser menu, then Add to Home screen.'} It opens with one tap during meetings.</div></div><button class="btn sm ghost" data-act="tipoff">Got it</button></div>`;
 }
 
+/* Terms, Privacy and the other legal pages (items 131-136): the same text as pocketinvesting.com/terms, with the
+   sections for this site (real-money sections on my., practice sections elsewhere). */
+function legalHtml(html){
+  const t = document.createElement('div'); t.innerHTML = html;
+  t.querySelectorAll(Store.site.realMoney ? '.only-practice' : '.only-real').forEach(e => e.remove());
+  const a = Store.site.company && Store.site.company.address; if (a) t.querySelectorAll('[data-co-addr-inline]').forEach(e => { e.textContent = a; });
+  const IN_APP = { '/site/terms.html': '#/terms', '/site/privacy.html': '#/privacy', '/site/disclosures.html': '#/disclosures', '/site/subscription-terms.html': '#/legal/subscription', '/site/referral-terms.html': '#/legal/referral' };
+  t.querySelectorAll('a[href]').forEach(e => { const h = e.getAttribute('href'); if (IN_APP[h]) e.setAttribute('href', IN_APP[h]); else if (h.startsWith('/site/')) { e.target = '_blank'; e.rel = 'noopener'; } });
+  return t.innerHTML;
+}
 function vLegal(kind){
-  const terms = kind === 'terms';
-  return `<div class="panel" style="padding:24px;max-width:720px"><span class="tag ember">Draft for the beta. Final version to come from counsel.</span>
-    <h1 style="margin-top:14px">${terms ? 'Terms of use' : 'Privacy policy'}</h1>
-    ${terms ? `<p>Pocket Investing is in a private beta. All money, prices and returns in the app are simulated. Nothing in the app is investment advice or a recommendation to buy or sell any security.</p>
-      <p>Trades shown by other members, Lead Traders and groups reflect their own practice activity. Copying a trade doesn't guarantee the same price or result, and past simulated results don't predict future results.</p>
-      <p>Be respectful. Don't post anything unlawful, misleading or promotional, and don't coordinate trading to move a price. We may remove content or turn off accounts that break these rules.</p>
-      <p>The beta is provided as is. Features may change or be removed, and data may be reset.</p>`
-    : `<p>We collect what you give us (your name, username and password, which is stored hashed), what you do in the app (posts, votes, simulated trades and settings), basic usage events so we can improve the product, and technical details when something goes wrong.</p>
-      <p>Other members can see your name, posts, group activity and simulated portfolio returns. We don't sell your information or show you ads.</p>
-      <p>You can download your trade history and delete your account at any time from your profile. Deleting your account removes your profile, posts and activity.</p>
-      <p>If you turn on notifications, your device's push address is stored so we can send alerts. You can turn them off in Settings.</p>`}
-    <p class="hint">Questions: contact the Pocket Investing team.</p></div>`;
+  if (!ui.legal){ if (!ui.legalLoading){ ui.legalLoading = true; fetch('/legal.json', { cache: 'no-cache' }).then(r => r.json()).then(j => { ui.legal = j; render(); }, () => { ui.legalLoading = false; ui.legalErr = true; render(); }); }
+    return ui.legalErr ? `<div class="panel empty">Couldn't load this page. Read it at <a href="/site/${kind === 'subscription' || kind === 'referral' ? kind + '-terms' : kind}.html">pocketinvesting.com</a>.</div>` : '<div class="loading" style="min-height:30vh">Loading…</div>'; }
+  const body = ui.legal[kind]; if (!body) return '<div class="panel empty">Page not found.</div>';
+  return `<article class="panel legal" style="padding:24px;max-width:760px">${legalHtml(body)}
+    <p class="hint" style="margin-top:22px">Questions: <a href="mailto:support@pocketinvesting.com">support@pocketinvesting.com</a> · <a href="#/terms">Terms</a> · <a href="#/privacy">Privacy</a> · <a href="#/disclosures">Disclosures</a></p></article>`;
+}
+/* Item 134: when the Terms or Privacy Policy change in a material way, ask once to accept the new version. */
+function termsUpdateSheet(L){
+  if (!L || document.querySelector('#modal .tu-sheet')) return;
+  openModal(`<div class="tu-sheet"><header><h2>We updated our terms</h2></header><p class="muted" style="margin-top:0">Our Terms of Service and Privacy Policy changed, effective ${esc(L.effective)}. What's new:</p>
+    <ul style="margin:0 0 12px;padding-left:18px">${(L.changes || []).map(c => `<li>${esc(c)}</li>`).join('')}</ul>
+    <p style="margin:0 0 14px"><a href="/site/terms.html" target="_blank" rel="noopener">Read the Terms of Service</a> · <a href="/site/privacy.html" target="_blank" rel="noopener">Read the Privacy Policy</a></p>
+    <div class="hint" id="tu-e" style="color:var(--loss);min-height:1.2em"></div>
+    <button class="btn" id="tu-go" style="width:100%">I agree</button>
+    <p class="small muted" style="margin:12px 0 0">If you don't agree, you can stop using Pocket and <a href="#/settings/security" data-close>delete your account</a>.</p></div>`, sh => {
+    sh.querySelector('#tu-go').onclick = async () => { try { await Store.http('POST', '/api/legal/accept', { version: L.version }); closeModal(); toast('Thanks. You agreed to the updated terms.'); } catch(e){ sh.querySelector('#tu-e').textContent = e.message; } };
+  });
 }

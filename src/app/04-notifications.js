@@ -102,5 +102,6 @@ function emailPrefsSection(tog){
     ${tog('e-su', on('support'), 'Replies to your support requests', '')}
     ${tog('e-vo', on('votes'), 'Votes closing soon', "A reminder before a vote you haven't voted on closes")}
     ${tog('e-me', on('mentions'), 'Mentions', "When someone mentions you and you haven't seen it in the app")}
+    ${Store.site.alpacaConnect ? tog('e-se', on('setup'), 'Account setup reminders', "If you start connecting your Alpaca account and don't finish") : ''}
     ${tog('e-re', on('recap'), 'Weekly recap and Pocket news', '')}</div></section>`;
 }

@@ -1,17 +1,19 @@
 """Builds the website's extra pages from the homepage's styles, header and footer.
-Run: python3 tools/site_pages.py   (writes public/site/*.html and public/site/drafts/*.html)"""
-import re, os
+Run: python3 tools/site_pages.py   (writes public/site/*.html and public/legal.json)"""
+import re, os, sys
+sys.path.insert(0, os.path.dirname(__file__))
+import legal
 SITE = os.path.join(os.path.dirname(__file__), '..', 'public', 'site')
 home = open(os.path.join(SITE, 'index.html')).read()
 style = home[home.index('<style>'):home.index('</style>') + 8]
-FOOT_LINKS = [('Pricing', '/site/pricing.html'), ('FAQ', '/site/faq.html'), ('About', '/site/about.html'), ('Security', '/site/security.html'), ('Disclosures', '/site/disclosures.html'), ('Community guidelines', '/site/guidelines.html'), ('Status', '/status'), ('Privacy', 'https://app.pocketinvesting.com/#/privacy'), ('Terms', 'https://app.pocketinvesting.com/#/terms')]
+FOOT_LINKS = [('Pricing', '/site/pricing.html'), ('FAQ', '/site/faq.html'), ('About', '/site/about.html'), ('Security', '/site/security.html'), ('Disclosures', '/site/disclosures.html'), ('Community guidelines', '/site/guidelines.html'), ('Status', '/status'), ('Privacy', '/site/privacy.html'), ('Terms', '/site/terms.html')]
 FOOTER = '''<footer><div class="wrap">
   <div class="row"><a class="brand" href="/"><img src="/icons/icon-192.png" alt="">Pocket Investing</a><span><a href="https://demo.pocketinvesting.com">Try the demo</a> &nbsp; <a href="/#invite">Request an invite</a> &nbsp; <a href="https://app.pocketinvesting.com">Beta sign in</a></span></div>
   <nav class="footlinks" aria-label="Site">''' + ' '.join(f'<a href="{h}">{l}</a>' for l, h in FOOT_LINKS) + '''</nav>
   <p class="legal">Pocket Investing is in beta, and beta accounts use practice money only. Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Brokerage services for real-money accounts will be provided by Alpaca Securities LLC, member FINRA/SIPC. Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
   <p class="legal">© 2026 Pocket Investing, Inc.<span data-co-addr></span></p>
 </div></footer>
-<script>fetch('/api/site').then(r => r.ok ? r.json() : {}).then(s => { const a = s.company && s.company.address; if (a) document.querySelectorAll('[data-co-addr]').forEach(e => { e.textContent = ' · ' + a; }); }).catch(() => {});</script>'''
+<script>fetch('/api/site').then(r => r.ok ? r.json() : {}).then(s => { const a = s.company && s.company.address; if (a){ document.querySelectorAll('[data-co-addr]').forEach(e => { e.textContent = ' · ' + a; }); document.querySelectorAll('[data-co-addr-inline]').forEach(e => { e.textContent = a; }); } }).catch(() => {});</script>'''
 EXTRA_CSS = '''<style>
 .footlinks{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 0 4px;font-size:14px}.footlinks a{color:inherit;opacity:.85}
 .page{max-width:820px;margin:0 auto;padding:36px 20px 56px}.page h1{font-family:var(--f-head);font-size:clamp(30px,5vw,42px);margin:0 0 10px}.page h2{font-family:var(--f-head);margin:32px 0 10px;font-size:22px}
@@ -39,7 +41,7 @@ PAGES['pricing'] = ('Pricing', 'Free, Pro and Group Pro plans on Pocket Investin
 <table class="tbl"><thead><tr><th></th><th>Free</th><th>Pro</th><th>Group Pro</th></tr></thead><tbody>
 <tr><td>Price at launch</td><td>$0</td><td>$9.99 a month, or $99 a year</td><td>$19.99 per group, per month</td></tr>
 <tr><td>Practice trading</td><td>✓</td><td>✓</td><td>✓</td></tr>
-<tr><td>Your own real-money account: deposit, withdraw, buy and sell</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>Connect your own brokerage account and trade from Pocket</td><td>✓</td><td>✓</td><td>✓</td></tr>
 <tr><td>Follow investors, watchlists, alerts, posting</td><td>✓</td><td>✓</td><td>✓</td></tr>
 <tr><td>Observe groups</td><td>✓</td><td>✓</td><td>✓</td></tr>
 <tr><td>Copy investors, with your approval on every trade</td><td></td><td>✓</td><td>✓</td></tr>
@@ -51,9 +53,9 @@ PAGES['pricing'] = ('Pricing', 'Free, Pro and Group Pro plans on Pocket Investin
 PAGES['faq'] = ('FAQ', 'Answers about Pocket Investing: money, copying, groups, plans and security.', f'''<h1>Frequently asked questions</h1>
 <h2>Your money</h2>
 <details class="q"><summary>Who holds my money?</summary><p>During the beta, accounts use practice money only. For real-money accounts, your money and investments will be held by Alpaca Securities LLC, a registered broker-dealer and member of FINRA and SIPC, in an account in your name. Pocket doesn't hold customer money.</p></details>
-<details class="q"><summary>How do deposits and withdrawals work?</summary><p>You link a bank account and move money by bank transfer (ACH), which usually takes 1 to 3 business days. Withdrawals go back to your linked bank.</p></details>
+<details class="q"><summary>How do deposits and withdrawals work?</summary><p>Your money moves in and out in your brokerage account, the same way it does today. Pocket shows your balance and holdings but can't move money for you.</p></details>
 <details class="q"><summary>What happens to my account if Pocket closes?</summary><p>Your brokerage account is at Alpaca, in your name, so your money and investments stay there. You'd be able to access or transfer them through Alpaca.</p></details>
-<details class="q"><summary>Can I use my existing brokerage account?</summary><p>Not yet. Connecting an account you already have at another brokerage is coming soon. For now, you open an account through Pocket with our brokerage partner, Alpaca.</p></details>
+<details class="q"><summary>Can I use my existing brokerage account?</summary><p>That's the plan. You'll connect the brokerage account you already have, starting with Alpaca, and more brokerages through a connection partner. If you don't have one yet, you'll be able to open a free Alpaca account in a few minutes. You sign in with your broker on their own secure page, so Pocket never sees your brokerage password.</p></details>
 <h2>Copying and approvals</h2>
 <details class="q"><summary>Does anything trade without my OK?</summary><p>Never without your permission. Today, when someone you copy trades, or your group decides on a trade, you get a request, and nothing happens in your account until you approve it. You choose who to follow and how copying works.</p></details>
 <details class="q"><summary>How big is a copied trade?</summary><p>Copies are sized to your account, in proportion to the leader's trade. You can approve the full size, half, or decline.</p></details>
@@ -81,14 +83,7 @@ PAGES['security'] = ('Security', 'How Pocket Investing protects your account.', 
 <div class="card"><b>Brokerage custody.</b> For real-money accounts, your money and investments will be held by Alpaca Securities LLC, member FINRA/SIPC, in your name. Pocket doesn't hold customer money.</div>
 <div class="card"><b>Encryption.</b> Connections to Pocket are encrypted, and sensitive settings like two-step secrets are stored encrypted.</div>
 <h2>What you can do</h2><ul><li>Use a unique password and turn on two-step sign-in.</li><li>Save your backup codes somewhere safe.</li><li>Pocket will never ask for your password or codes by email, text or phone.</li></ul>''')
-PAGES['disclosures'] = ('Disclosures', 'Important disclosures about investing with Pocket.', f'''<h1>Disclosures <span class="pending">{P}</span></h1>
-<p><b>Risk.</b> Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
-<p><b>No advice.</b> Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Posts, group discussions, member votes and the weekly outlook are member opinions, not recommendations.</p>
-<p><b>Copying.</b> Copying a trade doesn't guarantee the same price or result. Copies are sized to your account and placed only when you approve them, so fills can differ from the leader's.</p>
-<p><b>Practice money.</b> Beta and practice accounts use simulated money. Practice results don't reflect real trading.</p>
-<p><b>Sample data.</b> The demo and screenshots use sample people and sample data, which aren't real investors or real results.</p>
-<p><b>Brokerage.</b> Brokerage services for real-money accounts will be provided by Alpaca Securities LLC, member FINRA/SIPC. Alpaca's own disclosures and official statements apply to those accounts.</p>
-<p><b>Low-priced stocks.</b> Stocks under $5 can be very volatile and easier to manipulate.</p>''')
+PAGES['disclosures'] = ('Disclosures', 'Important disclosures about investing with Pocket.', legal.DISCLOSURES)
 PAGES['guidelines'] = ('Community guidelines', 'The rules for posts, comments, groups and profiles on Pocket Investing.', '''<h1>Community guidelines</h1><p class="lead">Pocket works when people can trust what they read. These rules apply to posts, comments, groups, profiles and photos.</p>
 <h2>Don't</h2><ul>
 <li><b>Hype or pump.</b> No "guaranteed" gains, "to the moon," coordinated buying, or anything meant to push a price.</li>
@@ -99,29 +94,17 @@ PAGES['guidelines'] = ('Community guidelines', 'The rules for posts, comments, g
 <li><b>Spam or sell.</b> No ads, paid signals, or links to schemes.</li></ul>
 <h2>Do</h2><ul><li>Explain your reasoning, and say when something is your opinion.</li><li>Disagree about ideas, not people.</li><li>Report anything that breaks these rules. Reports are anonymous.</li></ul>
 <h2>What happens</h2><p>The Pocket team reviews reports. Content that breaks the rules is removed, and the author is told why. Repeat or serious problems can lead to a pause on posting, or closing an account.</p>
-<p class="pending">This page is being reviewed with our lawyers.</p>''')
+<p class="legal-note">Effective ''' + legal.EFFECTIVE + '''. These guidelines are part of the <a href="/site/terms.html">Terms of Service</a>.</p>''')
 DRAFTS = {}
-DRAFTS['terms-updates'] = ('Terms of Service: proposed updates', f'''<h1>Terms of Service: proposed updates</h1><p class="lead">Plain-language starting points for counsel. Not legal advice and not in effect.</p>
-<h2>Who these terms are with</h2><p>These terms are an agreement between you and Pocket Investing, Inc. ("Pocket", "we"), a Delaware corporation.</p>
-<h2>Your email address</h2><p>You need a confirmed email address to use Pocket. We use it to confirm it's you, to reset your password, and to send security alerts and account notices. Security emails can't be turned off while you have an account.</p>
-<h2>Eligibility</h2><p>You must be at least 18 years old to use Pocket. By creating an account, you confirm you are 18 or older. We may close accounts of anyone under 18.</p>
-<h2>Profile and group photos</h2><p>You may upload a profile photo, and Owners and Admins may upload a group photo. You must own the photo or have permission to use it. Photos may not show other people without their permission, logos you don't own, or anything offensive. We may remove any photo that breaks these terms or the <a href="/site/guidelines.html">community guidelines</a>. We remove location data from photos.</p>
-<h2>Community content</h2><p>Posts, comments, group tags, badge ideas and votes are member opinions, not investment advice. You're responsible for what you post. We may remove content, limit posting for a period, or close accounts that break the community guidelines.</p>
-<h2>Badges and tags</h2><p>Badges describe participation and roles and don't reflect investment skill or results, except where a badge says otherwise. We may create, change, retire or remove badges and tags at any time.</p>
-<h2>Groups: vacation mode and role changes</h2><p>An Owner or Lead Trader may name a stand-in for up to 90 days. If an Owner or Lead Trader is inactive for 30 days, members may vote to replace them, and Pocket may reassign the role if a vote isn't possible.</p>
-<h2>Weekly outlook</h2><p>The weekly outlook collects member opinions for fun and discussion. There are no prizes, and it is not a prediction market or a recommendation.</p>
-<h2>Deleting your account</h2><p>You may delete your account at any time. We remove your profile, posts and activity. We and our brokerage partner keep records we are required by law to keep. If you have a real-money account, you must sell your holdings and withdraw your balance first.</p>
-<h2>Pro credits from referrals</h2><p>Pro credits earned through referrals have no cash value, can't be transferred, and apply only to Pocket subscriptions.</p>''')
-DRAFTS['privacy-updates'] = ('Privacy Policy: proposed updates', '''<h1>Privacy Policy: proposed updates</h1><p class="lead">Plain-language starting points for counsel. Not legal advice and not in effect.</p>
-<p>Pocket Investing, Inc. ("Pocket", "we") is responsible for the information described here.</p>
-<h2>What we collect</h2><ul><li><b>Email address:</b> required to sign up, used to confirm your account, reset your password, and send security alerts and account notices. Optional emails, such as recaps, can be turned off in Profile.</li><li><b>Photos</b> you upload, stored in two sizes, with location data removed.</li><li><b>Visits:</b> one record per day that you use Pocket, to understand how the beta is going.</li><li><b>Check-in answers:</b> your recommend score and comment, if you choose to answer.</li><li><b>Referrals:</b> who invited you, and whether a qualifying deposit settled.</li><li><b>Weekly outlook votes</b> and your call record. Your record is private unless you choose to show it.</li><li><b>Support requests,</b> including screenshots you attach, and reports you send.</li><li><b>Age confirmation</b> (that you're 18 or older).</li></ul>
-<h2>What other members see</h2><p>Your name, photo, bio, badges, posts and group activity. Not your survey answers, credits, activity times, blocks or reports.</p>
-<h2>Getting a copy of your data</h2><p>You can download what Pocket keeps about your account (profile, posts, comments, groups, votes, trades and settings) at any time from Profile, Download my data.</p><h2>After you delete your account</h2><p>We remove your profile, posts and activity. We keep records required by law, such as brokerage and transaction records, for the time the law requires.</p>
-<h2>Service providers</h2><p>We share information only as needed with providers who help run Pocket: Alpaca (brokerage), Railway (hosting), Resend (email delivery), and, when added, Stripe (payments) and RevenueCat (app subscriptions). We don't sell your information.</p>''')
-DRAFTS['referral-terms'] = ('Referral program terms', '''<h1>Referral program terms</h1><p class="lead">Plain-language starting points for counsel. Not legal advice and not in effect.</p>
-<ul><li><b>Who can take part:</b> members in good standing with a personal invite link.</li><li><b>Qualifying referral:</b> a friend who signs up through your link, opens a real-money account, and makes a deposit of more than $100 that settles.</li><li><b>Reward:</b> 3 months of Pro per qualifying referral, up to 4 referrals (12 months). Rewards are Pro credits with no cash value and apply when Pro becomes paid.</li><li><b>Not eligible:</b> referring yourself, accounts using the same bank account as yours, or deposits that are returned or reversed.</li><li><b>Abuse:</b> we may withhold or remove rewards for referrals that appear fraudulent or abusive, including deposits withdrawn shortly after the reward.</li><li><b>Changes:</b> we may change or end the program at any time. Rewards already earned remain.</li></ul>''')
-DRAFTS['subscription-terms'] = ('Subscription terms', '''<h1>Subscription terms</h1><p class="lead">Plain-language starting points for counsel. Not legal advice and not in effect.</p>
-<ul><li><b>Automatic renewal:</b> Pro and Group Pro renew automatically each month or year until you cancel. We'll show the price and renewal terms before you subscribe, and remind you before an annual renewal.</li><li><b>Cancel any time:</b> in Profile, in two taps. Your plan stays on until the end of the period you paid for. App store subscriptions are managed in your phone's settings.</li><li><b>Failed payments:</b> Pro renewals have a 5-day grace period and Group Pro a 10-day grace period to update your card. A first payment that fails doesn't start a subscription.</li><li><b>Refunds:</b> [to be decided with counsel].</li><li><b>Founding member offer:</b> members who joined before launch get 50% off their first year if they subscribe within 90 days of the full launch date.</li><li><b>Free trial:</b> new members after launch may get a 14-day trial; you won't be charged if you cancel before it ends.</li><li><b>Group Pro splits:</b> a group's owner may split the cost with members who opt in, with a minimum share of $3 a month per member.</li><li><b>Price changes:</b> we'll tell you before a price change takes effect, and you can cancel before it applies.</li><li><b>Prices:</b> may differ between the website and the app stores.</li></ul>''')
+LEGAL_CSS = '<style>.only-real{border-left:3px solid var(--line);padding-left:14px}.only-real>h2:first-child{margin-top:24px}.only-practice{border-left:3px solid var(--line);padding-left:14px}.legal-note{font-size:14px;color:var(--muted)}</style>'
+PAGES['terms'] = ('Terms of Service', 'The terms for using Pocket Investing.', LEGAL_CSS + legal.TERMS)
+PAGES['privacy'] = ('Privacy Policy', 'What Pocket Investing collects, how we use it, and your choices.', LEGAL_CSS + legal.PRIVACY)
+PAGES['subscription-terms'] = ('Subscription terms', 'Terms for Pocket Pro and Group Pro.', legal.SUBSCRIPTION)
+PAGES['referral-terms'] = ('Referral program terms', 'Terms for the Pocket Investing referral program.', legal.REFERRAL)
 for slug, (t, d, b) in PAGES.items(): page(slug, t, d, b)
 for slug, (t, b) in DRAFTS.items(): page(slug, t, 'Draft, not in effect.', b, draft=True, folder='drafts')
+# The app shows the same text (item 131-132), with the sections for its own site.
+import json
+json.dump({'version': legal.VERSION, 'effective': legal.EFFECTIVE, 'changes': legal.CHANGES, 'terms': legal.TERMS, 'privacy': legal.PRIVACY, 'subscription': legal.SUBSCRIPTION, 'referral': legal.REFERRAL, 'disclosures': legal.DISCLOSURES},
+          open(os.path.join(SITE, '..', 'legal.json'), 'w'))
 print('pages:', len(PAGES), 'drafts:', len(DRAFTS))

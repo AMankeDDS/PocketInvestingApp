@@ -1,0 +1,233 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Terms of Service · Pocket Investing</title><meta name="description" content="The terms for using Pocket Investing.">
+<meta property="og:title" content="Terms of Service · Pocket Investing"><meta property="og:description" content="The terms for using Pocket Investing."><meta property="og:image" content="https://pocketinvesting.com/site/img/og.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icons/favicon.png"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<style>
+:root{
+  color-scheme: light;
+  --paper:#fbfbfd; --surface:#ffffff; --ink:#14213d; --text:#1d2433; --muted:#5b6577; --line:#e1e4ea;
+  --blue:#2563d9; --ember:#f28c38; --ember-ink:#7a3d08; --navy:#14213d; --on-navy:#e9edf5; --gain:#0f8a5f;
+  --f-head:'Space Grotesk', 'Avenir Next', 'Segoe UI', Arial, sans-serif; --f-body:'DM Sans', 'Segoe UI', Roboto, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root{ color-scheme: dark; --paper:#0e1422; --surface:#151d2e; --ink:#eef2f9; --text:#dbe1ec; --muted:#9aa6bd; --line:#26314a; --blue:#6f9cf0; --navy:#0a1020; --on-navy:#dbe1ec; --gain:#3ccf91; } }
+*{ box-sizing:border-box } html{ scroll-behavior:smooth; scroll-padding-top:72px }
+body{ margin:0; background:var(--paper); color:var(--text); font:17px/1.6 var(--f-body); padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px) }
+a{ color:var(--blue) } img{ max-width:100% }
+h1,h2,h3{ font-family:var(--f-head); color:var(--ink); line-height:1.08; margin:0 }
+h1{ font-size:clamp(40px, 6vw, 72px); font-weight:700; letter-spacing:-.02em }
+h2{ font-size:clamp(30px, 4vw, 46px); font-weight:700; letter-spacing:-.015em }
+h3{ font-size:21px; font-weight:600 }
+p{ margin:0 }
+.wrap{ max-width:1160px; margin:0 auto; padding:0 24px }
+:focus-visible{ outline:3px solid var(--ember); outline-offset:3px; border-radius:6px }
+.btn{ display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:0 22px; border-radius:12px; font:600 16px var(--f-body); text-decoration:none; border:1.5px solid transparent; cursor:pointer }
+.btn.primary{ background:var(--ink); color:var(--paper) } .btn.secondary{ border-color:var(--line); color:var(--ink); background:var(--surface) }
+@media (prefers-color-scheme: dark){ .btn.primary{ background:#eef2f9; color:#0e1422 } }
+/* nav */
+header.top{ position:sticky; top:0; z-index:10; background:color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter:blur(10px); border-bottom:1px solid var(--line) }
+header.top .wrap{ display:flex; align-items:center; gap:20px; height:64px }
+.brand{ display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--ink); font:700 19px var(--f-head); white-space:nowrap }
+.btn{ white-space:nowrap } .btn .short{ display:none } @media (max-width:430px){ .btn .long{ display:none } .btn .short{ display:inline } .brand{ font-size:17px } }
+.brand img{ width:30px; height:30px; border-radius:8px }
+nav.links{ display:flex; gap:22px; margin-left:auto } nav.links a{ color:var(--muted); text-decoration:none; font-weight:500; font-size:15px; white-space:nowrap } nav.links a:hover{ color:var(--ink) }
+header.top .btn{ min-height:40px; padding:0 16px; font-size:15px }
+@media (max-width:860px){ nav.links{ display:none } header.top .btn.secondary{ display:none } header.top .wrap > .btn{ margin-left:auto } }
+/* hero */
+.hero{ padding:72px 0 88px } .hero .wrap{ display:grid; grid-template-columns:1.15fr .85fr; gap:56px; align-items:center }
+.hero h1{ max-width:13ch }
+.hero p.lede{ font-size:20px; color:var(--muted); max-width:34ch; margin-top:22px }
+.hero .ctas{ display:flex; gap:12px; flex-wrap:wrap; margin-top:32px }
+.hero .fine{ margin-top:18px; font-size:14px; color:var(--muted) } .hero .fine.fine-next{ margin-top:6px }
+@media (max-width:900px){ .hero{ padding:40px 0 64px } .hero .wrap{ grid-template-columns:1fr; gap:44px } }
+/* the phone: one approval request arriving */
+.phone{ justify-self:center; width:min(330px, 100%); aspect-ratio:9/18.5; background:var(--navy); border-radius:44px; padding:14px; box-shadow:0 30px 60px -30px rgba(20,33,61,.55); position:relative }
+.screen{ height:100%; border-radius:32px; background:var(--paper); overflow:hidden; display:flex; flex-direction:column; padding:22px 16px }
+.screen .bar{ display:flex; justify-content:space-between; font:600 12px var(--f-body); color:var(--muted); padding:0 6px 16px }
+.screen .hold{ display:flex; justify-content:space-between; align-items:center; padding:12px 8px; border-bottom:1px solid var(--line); font-size:14px } .screen .hold b{ font-family:var(--f-head); color:var(--ink) }
+.screen .val{ font:700 30px var(--f-head); color:var(--ink); padding:4px 8px 0 } .screen .chg{ font-size:13px; color:var(--gain); padding:0 8px 14px }
+.request{ margin-top:auto; background:var(--surface); border:1.5px solid var(--ember); border-radius:20px; padding:16px; box-shadow:0 16px 30px -18px rgba(242,140,56,.7) }
+.request .who{ font-size:12.5px; color:var(--muted) } .request .what{ font:700 20px var(--f-head); color:var(--ink); margin:6px 0 2px } .request .size{ font-size:13.5px; color:var(--text) }
+.request .acts{ display:grid; grid-template-columns:1.4fr 1fr 1fr; gap:6px; margin-top:12px }
+.request .acts span{ display:flex; align-items:center; justify-content:center; height:38px; border-radius:10px; font:600 13.5px var(--f-body); border:1px solid var(--line); color:var(--ink) }
+.request .acts span.go{ background:var(--ember); border-color:var(--ember); color:#2a1503 }
+.request .timer{ margin-top:10px; font-size:12px; color:var(--ember-ink) } @media (prefers-color-scheme: dark){ .request .timer{ color:var(--ember) } }
+@media (prefers-reduced-motion: no-preference){ .request{ animation:arrive .7s cubic-bezier(.2,.8,.2,1) .6s both } @keyframes arrive{ from{ transform:translateY(40px); opacity:0 } to{ transform:none; opacity:1 } } }
+/* sections */
+section.band{ padding:88px 0; border-top:1px solid var(--line) }
+.intro{ max-width:640px } .intro p{ color:var(--muted); font-size:19px; margin-top:14px }
+.ways{ display:grid; grid-template-columns:repeat(3, 1fr); gap:40px; margin-top:52px }
+.ways h3{ margin-bottom:10px } .ways p{ color:var(--muted) }
+.mini{ background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:14px 16px; margin-bottom:22px; font-size:14px; min-height:124px }
+.mini .r{ display:flex; justify-content:space-between; padding:5px 0 } .mini .r b{ font-family:var(--f-head); color:var(--ink) }
+.mini .chip{ display:inline-flex; gap:6px; margin-top:10px } .mini .chip span{ border:1px solid var(--line); border-radius:8px; padding:4px 10px; font-weight:600; color:var(--ink) } .mini .chip span:first-child{ background:var(--ember); border-color:var(--ember); color:#2a1503 }
+.tally{ height:10px; border-radius:6px; background:var(--line); overflow:hidden; margin:10px 0 6px } .tally i{ display:block; height:100%; width:86%; background:var(--blue) }
+@media (max-width:860px){ .ways{ grid-template-columns:1fr; gap:36px } }
+ol.steps{ list-style:none; padding:0; margin:52px 0 0; display:grid; grid-template-columns:repeat(4, 1fr); gap:28px; counter-reset:s }
+ol.steps li{ counter-increment:s; border-top:2px solid var(--ink); padding-top:16px } ol.steps li::before{ content:counter(s); display:block; font:700 15px var(--f-head); color:var(--blue); margin-bottom:8px }
+ol.steps h3{ font-size:19px; margin-bottom:6px } ol.steps p{ color:var(--muted); font-size:15.5px }
+@media (max-width:860px){ ol.steps{ grid-template-columns:1fr 1fr } } @media (max-width:520px){ ol.steps{ grid-template-columns:1fr } }
+/* clubs */
+section.clubs{ background:var(--navy); color:var(--on-navy); border-top:0 } section.clubs h2, section.clubs h3{ color:#fff } section.clubs .intro p{ color:#b8c3d8 }
+.feat{ display:grid; grid-template-columns:repeat(3, 1fr); gap:34px 44px; margin-top:52px }
+.feat h3{ font-size:19px; margin-bottom:8px } .feat p{ color:#b8c3d8; font-size:15.5px }
+.clubs .note{ margin-top:44px; font-size:14px; color:#9aa6bd }
+@media (max-width:860px){ .feat{ grid-template-columns:1fr 1fr } } @media (max-width:520px){ .feat{ grid-template-columns:1fr } }
+/* control */
+.control{ display:grid; grid-template-columns:.9fr 1.1fr; gap:56px; align-items:start }
+ul.checks{ list-style:none; margin:0; padding:0; display:grid; gap:22px }
+ul.checks li{ padding-left:30px; position:relative } ul.checks li::before{ content:''; position:absolute; left:0; top:8px; width:14px; height:8px; border-left:2.5px solid var(--gain); border-bottom:2.5px solid var(--gain); transform:rotate(-45deg) }
+ul.checks b{ color:var(--ink); display:block; font-family:var(--f-head); font-size:18px } ul.checks span{ color:var(--muted) }
+@media (max-width:860px){ .control{ grid-template-columns:1fr; gap:32px } }
+/* pricing */
+.plans{ display:grid; grid-template-columns:repeat(3, 1fr); margin-top:48px; border:1px solid var(--line); border-radius:20px; overflow:hidden; background:var(--surface) }
+.plan{ padding:30px 28px } .plan + .plan{ border-left:1px solid var(--line) }
+.plan .price{ font:700 36px var(--f-head); color:var(--ink); margin:12px 0 4px } .plan .per{ color:var(--muted); font-size:14px }
+.plan ul{ margin:18px 0 0; padding-left:18px; color:var(--text) } .plan li{ margin:6px 0; font-size:15.5px }
+.beta-note{ margin-top:18px; color:var(--muted); font-size:15px }
+@media (max-width:860px){ .plans{ grid-template-columns:1fr } .plan + .plan{ border-left:0; border-top:1px solid var(--line) } }
+/* faq */
+.faq{ margin-top:36px; max-width:760px }
+details{ border-bottom:1px solid var(--line); padding:18px 0 } summary{ cursor:pointer; font:600 18px var(--f-head); color:var(--ink); list-style:none; display:flex; justify-content:space-between; gap:16px }
+summary::-webkit-details-marker{ display:none } summary::after{ content:'+'; color:var(--muted); font-weight:500 } details[open] summary::after{ content:'–' }
+details p{ color:var(--muted); margin-top:10px; max-width:66ch }
+/* invite */
+.invite{ display:grid; grid-template-columns:.9fr 1.1fr; gap:56px; align-items:start }
+form{ background:var(--surface); border:1px solid var(--line); border-radius:20px; padding:28px; display:grid; gap:16px }
+label{ display:grid; gap:6px; font-weight:500; font-size:15px; color:var(--ink) }
+input, select, textarea{ font:16px var(--f-body); color:var(--text); background:var(--paper); border:1.5px solid var(--line); border-radius:10px; padding:12px 14px; width:100% }
+input:focus, select:focus, textarea:focus{ border-color:var(--blue); outline:none; box-shadow:0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent) }
+.two{ display:grid; grid-template-columns:1fr 1fr; gap:14px } @media (max-width:560px){ .two{ grid-template-columns:1fr } }
+.hp{ position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden }
+.msg{ font-size:15px; min-height:22px } .msg.err{ color:#c2413a } .msg.ok{ color:var(--gain); font-weight:600 }
+@media (max-width:860px){ .invite{ grid-template-columns:1fr; gap:32px } }
+/* footer */
+footer{ border-top:1px solid var(--line); padding:44px 0 56px; color:var(--muted); font-size:14px }
+footer .row{ display:flex; gap:24px; flex-wrap:wrap; align-items:center; justify-content:space-between }
+footer .legal{ margin-top:22px; max-width:820px; line-height:1.55 }
+.howgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin-top:18px}
+.howstep{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;position:relative}
+.howstep img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block;aspect-ratio:390/760;object-fit:cover;object-position:top}
+.howstep figcaption{margin-top:12px;font-size:15px;line-height:1.5;color:var(--text)}.howstep figcaption a{display:inline-block;margin-top:6px;font-weight:600}
+.hownum{display:inline-flex;vertical-align:-6px;margin-right:10px;width:26px;height:26px;font-size:14px;border-radius:50%;background:var(--navy);color:#fff;align-items:center;justify-content:center;font-weight:700}
+.soon{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--ember) 20%,transparent);color:var(--ember-ink);font-weight:600}
+@media (prefers-color-scheme: dark){.soon{color:var(--ember)} .hownum{background:var(--blue)}}
+.howlabel{color:var(--muted);font-size:14px;margin-top:12px}
+.footlinks{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 0 4px;font-size:14px}.footlinks a{color:inherit;opacity:.85}
+[hidden]{ display:none !important }
+header.top .brand{ white-space:nowrap; flex-shrink:0; margin-right:12px }
+@media (max-width:1280px){ .links .mid-hide{ display:none } }
+@media (max-width:1060px){ header.top .wrap > .btn.secondary{ display:none } header.top .links{ gap:16px } header.top .wrap{ gap:14px } }
+.kicker{ font:600 14px var(--f-body); letter-spacing:.04em; text-transform:uppercase; color:var(--muted); margin:0 0 10px }
+.founder{ margin:0 auto; max-width:760px }
+.founder blockquote{ margin:0 }
+.founder blockquote p{ font:500 clamp(20px, 2.4vw, 26px)/1.45 var(--f-head); color:var(--ink); margin:0 }
+.founder figcaption{ margin-top:18px; color:var(--muted); font-size:16px }
+</style><style>
+.footlinks{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 0 4px;font-size:14px}.footlinks a{color:inherit;opacity:.85}
+.page{max-width:820px;margin:0 auto;padding:36px 20px 56px}.page h1{font-family:var(--f-head);font-size:clamp(30px,5vw,42px);margin:0 0 10px}.page h2{font-family:var(--f-head);margin:32px 0 10px;font-size:22px}
+.page p,.page li{color:var(--text);line-height:1.6}.page .lead{color:var(--muted);font-size:18px}.page .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin:12px 0}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}.tbl th,.tbl td{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left;vertical-align:top}.tbl th{font-family:var(--f-head)}
+.draft{background:#b3541e;color:#fff;font-weight:700;text-align:center;padding:10px 14px;position:sticky;top:0;z-index:50}.pending{display:inline-block;font-size:13px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--ember) 20%,transparent);color:var(--ember-ink)}
+@media (prefers-color-scheme: dark){.pending{color:var(--ember)}}
+details.q{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin:10px 0}details.q summary{cursor:pointer;font-weight:600}
+</style></head><body><header class="top"><div class="wrap">
+  <a class="brand" href="/" aria-label="Pocket Investing home"><img src="/icons/icon-192.png" alt="">Pocket Investing</a>
+  <nav class="links" aria-label="Sections"><a href="#how-it-works">How it works</a><a href="/#ways" class="mid-hide">Ways to invest</a><a href="/#clubs">Clubs</a><a href="/#leaders">Creators</a><a href="/#control" class="mid-hide">Safety</a><a href="/#pricing">Pricing</a><a href="/#faq">FAQ</a><a href="https://app.pocketinvesting.com">Sign in</a></nav>
+  <a class="btn secondary" href="https://demo.pocketinvesting.com">Try the demo</a>
+  <a class="btn primary" href="/#invite"><span class="long">Request an invite</span><span class="short">Get an invite</span></a>
+</div></header><main class="page"><style>.only-real{border-left:3px solid var(--line);padding-left:14px}.only-real>h2:first-child{margin-top:24px}.only-practice{border-left:3px solid var(--line);padding-left:14px}.legal-note{font-size:14px;color:var(--muted)}</style><h1>Terms of Service</h1><p class="lead">Effective December 11, 2026</p>
+<p>These terms are an agreement between you and Pocket Investing, Inc. ("Pocket", "we", "us"), a Delaware corporation. They cover pocketinvesting.com, app.pocketinvesting.com, my.pocketinvesting.com, demo.pocketinvesting.com and the Pocket Investing apps (together, "Pocket"). By creating an account or using Pocket, you agree to these terms, the <a href="/site/privacy.html">Privacy Policy</a>, the <a href="/site/guidelines.html">Community guidelines</a>, the <a href="/site/disclosures.html">Disclosures</a>, and, if they apply to you, the <a href="/site/subscription-terms.html">Subscription terms</a> and <a href="/site/referral-terms.html">Referral program terms</a>. Please read them. Some sections apply only to real-money accounts, and they say so.</p>
+
+<h2>What Pocket is, and what it isn't</h2>
+<p>Pocket is a social investing app. You can follow other investors, see their trades, discuss ideas, form groups and investment clubs, and practice with simulated money. On my.pocketinvesting.com you can also connect your own brokerage account and place trades in it.</p>
+<p><b>Pocket is not a broker-dealer, an investment adviser or a bank.</b> We don't hold your money or securities, we don't execute trades ourselves, and we don't give investment, legal or tax advice. Posts, comments, group discussions, votes, badges, the weekly outlook and anything another member shares are that member's opinion, not a recommendation from Pocket. You decide what to buy and sell, and you are responsible for those decisions. Investing involves risk, including the loss of the money you invest.</p>
+
+<h2>Who can use Pocket</h2>
+<ul><li>You must be at least 18 years old. By creating an account, you confirm you are.</li>
+<li>Pocket is offered in the United States only. Real-money features require you to be a U.S. resident with a U.S. brokerage account.</li>
+<li>One personal account per person. Don't create an account for someone else, share your account, or use another person's account.</li>
+<li>Give us accurate information and keep it up to date, including your email address.</li>
+<li>You can't use Pocket if you're barred from doing so under U.S. law, or if we've closed your account before.</li></ul>
+
+<h2>Your account and its security</h2>
+<ul><li>You need a confirmed email address. We use it to confirm it's you, reset your password, and send security alerts and account notices. Security emails can't be turned off while you have an account.</li>
+<li>Keep your password and two-step sign-in codes private. Real-money accounts must use two-step sign-in.</li>
+<li>You're responsible for activity in your account. Tell us right away at <a href="mailto:support@pocketinvesting.com">support@pocketinvesting.com</a> if you think someone else has used it.</li>
+<li>We may ask you to confirm your identity, sign in again, or enter a fresh code before sensitive actions.</li></ul>
+
+<section class="only-real">
+<h2>Your brokerage account (real-money accounts)</h2>
+<p>Real-money accounts are held by a registered broker-dealer, not by Pocket. Today that is Alpaca Securities LLC ("Alpaca"), member FINRA/SIPC. Your account is in your name and is governed by Alpaca's own customer agreement and disclosures, which you accept with Alpaca. Pocket is not affiliated with Alpaca.</p>
+<ul><li><b>Connecting your account.</b> When you connect your Alpaca account to Pocket, you authorize Pocket to access your account information (such as your balances, holdings, orders and account number) and to place transactions in your account at your direction. You approve access on Alpaca's own site; Pocket never sees your Alpaca password.</li>
+<li><b>At your direction.</b> Pocket places an order only when you submit it in Pocket or approve a copy request. Orders are routed to and executed by your broker. Prices can change between the time you submit and the time an order fills, and market orders may fill at a different price than the one shown.</li>
+<li><b>Money stays with your broker.</b> Deposits, withdrawals, bank links, statements, trade confirmations and tax forms are handled by your broker. Pocket can't move money in or out of your account.</li>
+<li><b>Disconnecting.</b> You can disconnect at any time in Settings. Pocket then stops seeing your account and can't place orders in it. Orders that are already open keep running at your broker. To fully remove access, you can also remove Pocket in your broker's settings. If your broker stops honoring Pocket's access, we'll show that your account needs to be reconnected.</li>
+<li><b>Records.</b> What Pocket shows about your account comes from your broker and may be delayed or incomplete. Your broker's records are the official record.</li>
+<li><b>Availability.</b> Trading through Pocket depends on your broker, market hours and our systems. We may pause trading in Pocket at any time, for example during an outage or for security. You can always reach your account directly through your broker.</li></ul>
+</section>
+
+<h2>Copying, approvals and groups</h2>
+<ul><li><b>Copy requests.</b> If you copy an investor or a group, you get a request when they trade. Today, nothing is placed in your account until you approve it. Requests are sized to your account, can be approved in full or in part, and expire if you don't respond. If we offer automatic copying in the future, it will be optional, you'll choose it yourself, and you can turn it off at any time.</li>
+<li><b>No guaranteed results.</b> Your price, timing and result can differ from the leader's. A leader may trade before you, sell while you still hold, or stop trading. A leader's past results, real or practice, don't predict yours.</li>
+<li><b>Leaders.</b> Leaders and group Lead Traders can't see your balance or holdings and aren't your advisers. They aren't paid by their followers through Pocket.</li>
+<li><b>Groups and clubs.</b> Group decisions, votes and rules are made by the group's members, not by Pocket. Owners and Admins are responsible for running their group fairly and within these terms. An Owner or Lead Trader may name a stand-in for up to 90 days; if an Owner or Lead Trader is inactive for 30 days, members may vote to replace them, and Pocket may reassign the role if a vote isn't possible.</li>
+<li><b>Club books.</b> Pooled investment club books in Pocket use practice money only. Pocket doesn't hold or pool real money for groups.</li></ul>
+
+<section class="only-practice">
+<h2>Practice money</h2>
+<p>Practice accounts, the beta and the demo use simulated money. Practice balances and results have no cash value, can't be withdrawn or transferred, and don't reflect real trading, real fees or real fills. Prices may be delayed. We may reset practice accounts and data, especially during the beta.</p>
+</section>
+
+<h2>Plans, billing and referrals</h2>
+<p>Trading in your own account is free. Pro and Group Pro are optional paid plans, described in the <a href="/site/subscription-terms.html">Subscription terms</a>, which are part of these terms. Referral rewards are covered by the <a href="/site/referral-terms.html">Referral program terms</a>. Pro credits have no cash value.</p>
+
+<h2>Community rules</h2>
+<p>Follow the <a href="/site/guidelines.html">Community guidelines</a>. In particular, you agree not to:</p>
+<ul><li>manipulate markets, for example by coordinating buying or selling, "pump and dump" schemes, or spreading false information about a security;</li>
+<li>promote a security, product or service you're paid to promote without clearly saying so, or offer paid signals or investment advice for a fee through Pocket;</li>
+<li>present practice, sample or hypothetical results as real, or make misleading claims about your returns;</li>
+<li>impersonate anyone, harass people, or post private information about anyone;</li>
+<li>post anything unlawful, or anything you don't have the right to share;</li>
+<li>scrape, copy or resell Pocket's data, use bots, probe or break our security, or interfere with Pocket's systems;</li>
+<li>use Pocket to break any law, including securities, anti-money-laundering and sanctions laws.</li></ul>
+<p>We may remove content, limit features, pause posting, or suspend or close accounts that break these terms or the guidelines, or when the law requires.</p>
+
+<h2>Your content</h2>
+<p>You own what you post. You give Pocket a non-exclusive, worldwide, royalty-free license to host, store, display, reproduce and distribute it to run, improve and promote Pocket, for as long as it's on Pocket and for a reasonable time after it's removed (for example, in backups). You're responsible for what you post and confirm you have the right to post it.</p>
+<p><b>Photos.</b> You may upload a profile photo, and group Owners and Admins may upload a group photo. You must own the photo or have permission to use it. Photos may not show other people without their permission, logos you don't own, or anything offensive. We remove location data from photos.</p>
+<p><b>Badges, tags and the weekly outlook.</b> Badges describe participation and roles and don't reflect investment skill or results unless a badge says so. The weekly outlook collects member opinions for fun; there are no prizes, and it isn't a prediction market. We may create, change or remove badges, tags and features.</p>
+<p><b>Copyright complaints.</b> If you believe something on Pocket infringes your copyright, email <a href="mailto:support@pocketinvesting.com">support@pocketinvesting.com</a> with: your contact details; the work you believe is infringed; where it appears on Pocket; a statement that you have a good-faith belief the use isn't authorized; and a statement, under penalty of perjury, that your notice is accurate and that you are the owner or authorized to act for the owner, with your signature. We remove infringing content and close the accounts of repeat infringers.</p>
+
+<h2>Pocket's content and services</h2>
+<p>Pocket's software, design, names and logos belong to Pocket Investing, Inc. You may use Pocket for your own personal, non-commercial use. Market data, prices, company information, logos and news come from third parties, may be delayed or wrong, and are provided for information only. Links to other sites and services are provided for convenience; we aren't responsible for them. If you send us feedback or ideas, we may use them without owing you anything.</p>
+
+<h2>Changes to Pocket and to these terms</h2>
+<p>Pocket is changing quickly, and we may add, change or remove features. We may update these terms. If a change is material, we'll tell you in the app or by email before it takes effect and ask you to accept the updated terms. If you don't agree, you can stop using Pocket and delete your account.</p>
+
+<h2>Ending your account</h2>
+<p>You can delete your account at any time in Settings. We remove your profile, posts and activity, and keep the records the law requires us to keep. Deleting your Pocket account removes Pocket's access to a connected brokerage account; it doesn't close your account at your broker. We may suspend or close your account if you break these terms, if we're required to by law, or to protect members or Pocket. The sections on what Pocket is, your content, Pocket's content, disclaimers, limits on liability, and disputes continue after your account ends, as do the community rules for anything you did before.</p>
+
+<h2>Disclaimers</h2>
+<p>Pocket is provided "as is" and "as available." To the fullest extent the law allows, we disclaim all warranties, express or implied, including warranties of merchantability, fitness for a particular purpose, accuracy and non-infringement. We don't promise that Pocket will be uninterrupted, error-free or secure, that data will be accurate or current, or that any trade, copy or group decision will be profitable.</p>
+
+<h2>Limits on liability</h2>
+<p>To the fullest extent the law allows, Pocket and its officers, employees and agents won't be liable for any indirect, incidental, special, consequential or punitive damages, or for lost profits, trading losses, lost data or missed opportunities, arising from or related to Pocket, even if we were told they were possible. Our total liability for any claim related to Pocket is limited to the greater of the amount you paid Pocket in the 12 months before the claim or $100. Some states don't allow some of these limits, so they may not all apply to you. Nothing in these terms limits rights you have under law that can't be waived.</p>
+<p>You agree to cover Pocket's reasonable losses and costs, including legal fees, from claims by others arising from your content, your use of Pocket in breach of these terms, or your breach of law.</p>
+
+<h2>Disputes and governing law</h2>
+<p>These terms are governed by the laws of the State of Delaware and applicable federal law, without regard to conflict-of-law rules. Before filing a claim, please contact us at <a href="mailto:support@pocketinvesting.com">support@pocketinvesting.com</a> so we can try to resolve it. Any claim must be brought in the state or federal courts located in Delaware, and you and Pocket consent to their jurisdiction, except that either of us may bring an individual claim in small claims court where you live. Consumer protections that the law of your state says can't be waived still apply.</p>
+
+<h2>Notices by email and in the app</h2>
+<p>You agree that we may give you notices, disclosures and other communications electronically, by email to your confirmed address or in the app, and that these satisfy any requirement that they be in writing. Keep your email address current. You can download or print anything we send you.</p>
+
+<h2>Other terms</h2>
+<p>These terms, and the documents they refer to, are the whole agreement between you and Pocket about Pocket. If a part is found unenforceable, the rest stays in effect. If we don't enforce a part right away, we haven't waived it. You may not transfer these terms; we may transfer them as part of a merger, acquisition or sale of assets. Headings are for convenience only.</p>
+
+<h2>Contact</h2>
+<p>Pocket Investing, Inc. Email <a href="mailto:support@pocketinvesting.com">support@pocketinvesting.com</a>, or write to us at <span data-co-addr-inline>the mailing address shown at the bottom of this page</span>.</p>
+</main><footer><div class="wrap">
+  <div class="row"><a class="brand" href="/"><img src="/icons/icon-192.png" alt="">Pocket Investing</a><span><a href="https://demo.pocketinvesting.com">Try the demo</a> &nbsp; <a href="/#invite">Request an invite</a> &nbsp; <a href="https://app.pocketinvesting.com">Beta sign in</a></span></div>
+  <nav class="footlinks" aria-label="Site"><a href="/site/pricing.html">Pricing</a> <a href="/site/faq.html">FAQ</a> <a href="/site/about.html">About</a> <a href="/site/security.html">Security</a> <a href="/site/disclosures.html">Disclosures</a> <a href="/site/guidelines.html">Community guidelines</a> <a href="/status">Status</a> <a href="/site/privacy.html">Privacy</a> <a href="/site/terms.html">Terms</a></nav>
+  <p class="legal">Pocket Investing is in beta, and beta accounts use practice money only. Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Brokerage services for real-money accounts will be provided by Alpaca Securities LLC, member FINRA/SIPC. Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
+  <p class="legal">© 2026 Pocket Investing, Inc.<span data-co-addr></span></p>
+</div></footer>
+<script>fetch('/api/site').then(r => r.ok ? r.json() : {}).then(s => { const a = s.company && s.company.address; if (a){ document.querySelectorAll('[data-co-addr]').forEach(e => { e.textContent = ' · ' + a; }); document.querySelectorAll('[data-co-addr-inline]').forEach(e => { e.textContent = a; }); } }).catch(() => {});</script></body></html>
