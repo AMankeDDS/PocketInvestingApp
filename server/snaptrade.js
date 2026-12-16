@@ -55,36 +55,71 @@ function mount(app, d){
   const creds = su => ({ userId: su.snap_user_id, userSecret: totp.open(su.secret_enc, config.appSecret) });
   const num = v => (v == null || v === '' || isNaN(+v)) ? null : +v;
 
-  /* Pull connections, accounts, balances and holdings from SnapTrade into Pocket. */
+  /* Pull connections, accounts, balances and positions from SnapTrade into Pocket. Item 142: uses SnapTrade's current
+     account endpoints (/accounts/all, /positions/all, /balances/v2). The older ones (/accounts, /holdings) return 410 for
+     customers who signed up after May 2026, so they're only a fallback. One account or call failing doesn't stop the rest. */
+  const gone = e => e && (e.status === 404 || e.status === 405 || e.status === 410);
+  async function tryPaths(paths, c){
+    let last;
+    for (const p of paths){ try { return { path: p, data: await call('GET', p, { query: c }) }; } catch (e){ last = e; if (!gone(e)) break; } }
+    throw last;
+  }
+  const symOf = v => { const s = v && typeof v === 'object' ? (v.symbol && typeof v.symbol === 'object' ? (v.symbol.symbol || v.symbol.raw_symbol) : (v.symbol || v.raw_symbol)) : v;
+    return s && typeof s === 'string' ? s.toUpperCase().slice(0, 12) : null; };
+  const curOf = v => typeof v === 'string' ? v : v && v.code || null;
+  function positionsFrom(path, d){
+    if (/\/positions\/all$/.test(path)) return ((d && d.results) || []).filter(p => !p.instrument || !['option', 'future_option'].includes(p.instrument.kind)).map(p => {
+      const sym = symOf(p.instrument); return sym ? { sym, qty: num(p.units) || 0, price: num(p.price), avg: num(p.cost_basis), cash: !!p.cash_equivalent } : null; }).filter(Boolean);
+    const list = /\/holdings$/.test(path) ? (d && d.positions) || [] : Array.isArray(d) ? d : [];
+    return list.map(p => { const sym = symOf(p.symbol); return sym ? { sym, qty: num(p.units) || num(p.fractional_units) || 0, price: num(p.price), avg: num(p.average_purchase_price), cash: !!p.cash_equivalent } : null; }).filter(Boolean);
+  }
+  function balanceFrom(path, d){
+    if (/\/balances\/v2$/.test(path)){ const c = (d && Array.isArray(d.cash) ? d.cash : []); const usd = c.find(x => curOf(x.currency) === 'USD') || c[0];
+      return { cash: usd ? num(usd.amount) : null, total: d && d.net_value ? num(d.net_value.amount) : null, currency: (d && d.net_value && curOf(d.net_value.currency)) || (usd && curOf(usd.currency)) || 'USD' }; }
+    if (/\/holdings$/.test(path)) return { cash: d && d.balances && d.balances[0] ? num(d.balances[0].cash) : null, total: d && d.total_value ? num(d.total_value.value) : null, currency: 'USD' };
+    const list = Array.isArray(d) ? d : []; const usd = list.find(x => curOf(x.currency) === 'USD') || list[0];
+    return { cash: usd ? num(usd.cash) : null, total: null, currency: (usd && curOf(usd.currency)) || 'USD' };
+  }
   async function sync(uid){
     const su = await userOf(uid); if (!su) return;
     const c = creds(su);
-    const auths = await call('GET', '/authorizations', { query: c });
-    const accts = await call('GET', '/accounts', { query: c });
+    /* Accounts first: if this fails nothing else can work, so the member sees a plain message (details go to the log). */
+    let A;
+    try { A = await tryPaths(['/accounts/all', '/accounts'], c); }
+    catch (e){ throw new SnapError(e.status === 0 || e.status >= 500 ? e.message : e.status === 401 || e.status === 403 ? e.message : "We couldn't load your brokerage accounts right now. Try Refresh in a minute.", e.status || 0); }
+    const accts = (A.path === '/accounts/all' ? (A.data && A.data.results) : A.data) || [];
+    let auths = null;
+    try { auths = await call('GET', '/authorizations', { query: c }); } catch (e){ auths = null; }
     const seenConn = new Set(), seenAcct = new Set();
-    for (const a of auths || []){
+    if (Array.isArray(auths)) for (const a of auths){
       if (!a.id) continue; seenConn.add(a.id);
       await q(`INSERT INTO snap_connections (id, user_id, broker, trading, disabled) VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (id) DO UPDATE SET broker = $3, trading = $4, disabled = $5, updated_at = now() WHERE snap_connections.user_id = $2`,
         [a.id, uid, (a.brokerage && (a.brokerage.display_name || a.brokerage.name)) || a.name || 'Brokerage', String(a.type || '').toLowerCase() === 'trade', !!a.disabled]);
     }
-    for (const a of accts || []){
+    const brokerOf = async id => id ? ((await q('SELECT broker FROM snap_connections WHERE id = $1 AND user_id = $2', [id, uid])).rows[0] || {}).broker : null;
+    for (const a of accts){
       if (!a.id) continue; seenAcct.add(a.id);
-      let positions = [], cash = null, hv = null;
-      try {
-        const h = await call('GET', `/accounts/${encodeURIComponent(a.id)}/holdings`, { query: c }) || {};
-        cash = h.balances && h.balances[0] ? num(h.balances[0].cash) : null; hv = h.total_value ? num(h.total_value.value) : null;
-        positions = (h.positions || []).map(p => { const s = p.symbol && (p.symbol.symbol || p.symbol); const sym = s && (s.symbol || s.raw_symbol || (typeof s === 'string' ? s : null));
-          return sym ? { sym: String(sym).toUpperCase().slice(0, 12), qty: num(p.units) || num(p.fractional_units) || 0, price: num(p.price), avg: num(p.average_purchase_price), cash: !!p.cash_equivalent } : null; }).filter(Boolean);
-      } catch (e){ /* keep what we had */ positions = null; }
-      const bal = a.balance || {}, total = bal.total || {};
-      const num4 = String(a.number || '').replace(/\D/g, '').slice(-4);
+      const connId = a.connection_id || a.brokerage_authorization || null;
+      /* Without the connection list, keep connections we already know and add any new one as view-only until the next refresh. */
+      if (connId && !Array.isArray(auths)){ seenConn.add(connId); await q(`INSERT INTO snap_connections (id, user_id, broker, trading, disabled) VALUES ($1, $2, $3, false, false) ON CONFLICT (id) DO NOTHING`, [connId, uid, a.institution_name || 'Brokerage']); }
+      const id = encodeURIComponent(a.id);
+      let positions = null, bal = null;
+      try { const P = await tryPaths([`/accounts/${id}/positions/all`, `/accounts/${id}/positions`, `/accounts/${id}/holdings`], c); positions = positionsFrom(P.path, P.data);
+        if (/\/holdings$/.test(P.path)) bal = balanceFrom(P.path, P.data); } catch (e){ /* keep what we had */ }
+      if (!bal) try { const B = await tryPaths([`/accounts/${id}/balances/v2`, `/accounts/${id}/balances`], c); bal = balanceFrom(B.path, B.data); } catch (e){ /* keep what we had */ }
+      const listed = a.net_value ? num(a.net_value.amount) : a.balance && a.balance.total ? num(a.balance.total.amount) : null;
+      const posVal = positions ? positions.reduce((t, p) => t + (p.qty || 0) * (p.price || 0), 0) : null;
+      const total = bal && bal.total != null ? bal.total : listed != null ? listed : (posVal != null && bal && bal.cash != null ? posVal + bal.cash : null);
+      const last4 = String(a.masked_account_number || a.number || '').replace(/\D/g, '').slice(-4);
+      const institution = a.institution_name || await brokerOf(connId) || 'Brokerage';
+      const currency = (bal && bal.currency) || (a.net_value && curOf(a.net_value.currency)) || (a.balance && a.balance.total && a.balance.total.currency) || 'USD';
       await q(`INSERT INTO snap_accounts (id, user_id, connection_id, institution, name, last4, total, cash, currency, positions, synced_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10::jsonb, '[]'), now())
-        ON CONFLICT (id) DO UPDATE SET connection_id = $3, institution = $4, name = $5, last4 = $6, total = $7, cash = coalesce($8, snap_accounts.cash), currency = $9, positions = coalesce($10::jsonb, snap_accounts.positions), synced_at = now() WHERE snap_accounts.user_id = $2`,
-        [a.id, uid, a.brokerage_authorization || null, a.institution_name || 'Brokerage', a.name || null, num4 || null, hv != null ? hv : num(total.amount), cash, total.currency || 'USD', positions ? JSON.stringify(positions) : null]);
+        ON CONFLICT (id) DO UPDATE SET connection_id = $3, institution = $4, name = $5, last4 = $6, total = coalesce($7, snap_accounts.total), cash = coalesce($8, snap_accounts.cash), currency = $9, positions = coalesce($10::jsonb, snap_accounts.positions), synced_at = now() WHERE snap_accounts.user_id = $2`,
+        [a.id, uid, connId, institution, a.display_name || a.name || null, last4 || null, total, bal ? bal.cash : null, currency, positions ? JSON.stringify(positions) : null]);
     }
     await q('DELETE FROM snap_accounts WHERE user_id = $1 AND NOT (id = ANY($2))', [uid, [...seenAcct]]);
-    await q('DELETE FROM snap_connections WHERE user_id = $1 AND NOT (id = ANY($2))', [uid, [...seenConn]]);
+    if (Array.isArray(auths)) await q('DELETE FROM snap_connections WHERE user_id = $1 AND NOT (id = ANY($2))', [uid, [...seenConn]]);
   }
   /* What the member sees. Only the member: holdings in linked accounts are private. */
   async function view(uid){
@@ -126,12 +161,15 @@ function mount(app, d){
   const needOn = (res) => { if (!on()){ bad(res, "Connecting other brokerages isn't switched on yet.", 404); return false; } return true; };
   const isTwofaReady = async u => !config.require2fa || (u.is_test && config.alpaca.env === 'sandbox') || !!(await q('SELECT totp_enabled FROM users WHERE id = $1', [u.id])).rows[0].totp_enabled;
 
+  const emptyTry = new Map();
   app.get('/api/real/linked', wrap(async (req, res) => {
     const u = await needUser(req, res); if (!u) return;
     if (!on()) return ok(res, { on: false, connections: [], orphanAccounts: [] });
     const v = await view(u.id);
     /* refresh in the background if it's been a while */
-    const stale = (await q(`SELECT 1 FROM snap_accounts WHERE user_id = $1 AND (synced_at IS NULL OR synced_at < now() - interval '15 minutes') LIMIT 1`, [u.id])).rows.length;
+    let stale = (await q(`SELECT 1 FROM snap_accounts WHERE user_id = $1 AND (synced_at IS NULL OR synced_at < now() - interval '15 minutes') LIMIT 1`, [u.id])).rows.length;
+    /* Linked at SnapTrade but nothing here yet (for example a sync that failed earlier): try again, at most once a minute. */
+    if (!stale && !v.connections.length && !v.orphanAccounts.length && Date.now() - (emptyTry.get(u.id) || 0) > 60000 && await userOf(u.id)){ emptyTry.set(u.id, Date.now()); stale = 1; }
     if (stale) sync(u.id).then(() => sendTo(u.id, { type: 'real', what: 'linked' })).catch(() => {});
     ok(res, v);
   }));
