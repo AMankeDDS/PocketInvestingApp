@@ -735,7 +735,7 @@ const SITE_FILE = require('path').join(pub, 'site', 'index.html');
 app.get(['/', '/index.html'], (req, res, next) => { if (!MARKETING_HOSTS.includes(String(req.hostname || '').toLowerCase())) return next(); res.set('Cache-Control', 'no-cache'); res.sendFile(SITE_FILE); });
 app.get('/site', (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(SITE_FILE); });
 /* Short links for the legal pages (item 133). */
-for (const p of ['terms', 'privacy', 'disclosures', 'subscription-terms', 'referral-terms']) app.get('/' + p, (req, res) => res.redirect(301, `/site/${p}.html`));
+for (const p of ['terms', 'privacy', 'disclosures', 'subscription-terms', 'referral-terms', 'contact']) app.get('/' + p, (req, res) => res.redirect(301, `/site/${p}.html`));
 /* Beta invite requests from the website. */
 const waitHits = new Map();
 app.post('/api/waitlist', wrap(async (req, res) => {

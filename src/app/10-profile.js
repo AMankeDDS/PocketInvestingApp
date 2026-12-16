@@ -144,6 +144,7 @@ function vSettings(tab){
   ${(() => { const cs = Store.all('copies').filter(c => c.from === me); return cs.length ? `<section class="block"><header><h2>Investors you copy</h2></header><div class="list">${cs.map(c => row('Copying ' + esc(Store.displayName(c.to)), 'Each trade asks for your approval', `<button class="btn sm ghost" data-act="copystop" data-id="${c.to}">${c.stopPct ? 'Limit ' + c.stopPct + '%' : 'Protect'}</button> <button class="btn sm ghost" data-act="uncopy" data-id="${c.to}">Stop</button>`)).join('')}</div></section>` : ''; })()}`;
   else if (tab === 'preferences') { const nSaved = Store.all('saves').filter(x => x.pid === me).length, nGoals = Store.all('goals').filter(g => g.pid === me).length;
     body = `<div class="list">
+    ${tradeAccountPrefRow()}
     ${row('Investing style', 'Used to suggest groups', W ? `<select class="input" style="width:auto;padding:7px 10px;font-size:14px" data-act="setrisk" aria-label="Investing style">${Object.entries(RISK).map(([k, [a]]) => `<option value="${k}" ${p.riskProfile === k ? 'selected' : ''}>${a}</option>`).join('')}</select>` : '')}
     ${row('Interests', myInterests().length ? esc(myInterests().join(', ')) : 'Pick a few to tailor your For you feed', W ? `<button class="btn sm ghost" data-act="interests">${myInterests().length ? 'Change' : 'Pick'}</button>` : '')}
     ${row('Goals', nGoals ? `${nGoals} goal${nGoals === 1 ? '' : 's'}. See your progress on Home.` : 'Set a savings goal and track it on Home', W && nGoals < 3 ? '<button class="btn sm ghost" data-act="goal">Add</button>' : '')}

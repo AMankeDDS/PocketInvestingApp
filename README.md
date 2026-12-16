@@ -74,7 +74,9 @@ Connecting is guided in three steps (open an Alpaca account, get approved, conne
 Members can link brokerage accounts they already have (Webull, Public, E*TRADE, tastytrade and others can trade; Robinhood, Fidelity, Schwab and Vanguard are view-only). Off until these Railway Variables are set on the my. service:
 - `SNAPTRADE_CLIENT_ID` and `SNAPTRADE_CONSUMER_KEY`, from your SnapTrade dashboard (never in chat or GitHub)
 
-A member's SnapTrade user is created when they first link and deleted when they unlink their last brokerage or delete their Pocket account. Holdings are private to the member and refresh every few hours. Copy requests go to a linked account that can trade when the member has no active Alpaca account, and members with both can pick the account when approving.
+A member's SnapTrade user is created when they first link and deleted when they unlink their last brokerage or delete their Pocket account. Holdings are private to the member and refresh every few hours. Copy requests go to a linked account that can trade when the member has no active Alpaca account (or when it's their default trading account), and members with both can pick the account when approving.
+
+Every Trade button opens one order screen with an Account choice: the Pocket/Alpaca account and each linked account that can trade, with buying power. It opens on the member's default trading account (Settings → Preferences), otherwise the last one used, and a sell opens on an account that holds the stock. Linked orders are checked against that account's buying power and holdings first, followed every minute until they fill, are rejected, canceled or expire, and the member is notified. A leader's fill in a linked account creates copy requests just like an Alpaca fill (only for trades placed through Pocket). If a brokerage doesn't take dollar amounts, the member is offered whole shares and that account uses shares from then on. Pocket uses SnapTrade's current account endpoints (/accounts/all, /positions/all, /balances/v2), falling back to the older ones for older SnapTrade customers.
 
 ### Terms, Privacy and other legal pages
 

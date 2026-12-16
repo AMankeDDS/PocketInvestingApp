@@ -134,7 +134,7 @@ const Store = (() => {
     ready = true; emit(); if (hasDb) connect();
   }
   /* A real message for a refused request; "Connection problem" is only for no connection at all. */
-  const errFor = (r, j) => Object.assign(errBase(r, j), { locked: !!(j && j.locked), frozen: !!(j && j.frozen), contact: !!(j && j.contact) });
+  const errFor = (r, j) => Object.assign(errBase(r, j), { locked: !!(j && j.locked), frozen: !!(j && j.frozen), contact: !!(j && j.contact), code: (j && j.code) || null, shares: j && j.shares != null ? j.shares : null, price: j && j.price != null ? j.price : null });
   const errBase = (r, j) => fail((j && j.error) || (r.status === 413 ? "That's too large to upload. Try a smaller photo or file." : r.status === 429 ? 'Too many requests. Wait a moment and try again.' : r.status >= 500 ? `Something went wrong on our side (error ${r.status}). Try again in a minute.` : `Something went wrong (error ${r.status}). Try again.`));
   async function api(name, args = {}){
     let r, j;
@@ -339,7 +339,7 @@ const Store = (() => {
     twofaDisable: async code => { await http('POST', '/api/2fa/disable', { code }); await loadMe(); emit(); },
     real: {
       copyRequests: () => http('GET', '/api/real/copy-requests'), decideCopy: (id, decision, fraction, account) => http('POST', `/api/real/copy/${id}/decide`, { decision, fraction, account }),
-      linked: () => http('GET', '/api/real/linked'), linkConnect: o => http('POST', '/api/real/linked/connect', o || {}), linkSync: after => http('POST', '/api/real/linked/sync', { afterConnect: !!after }), linkDisconnect: id => http('POST', '/api/real/linked/disconnect', { id }), linkOrder: o => http('POST', '/api/real/linked/order', o),
+      linked: () => http('GET', '/api/real/linked'), tradePref: o => http('POST', '/api/real/trade-pref', o), linkConnect: o => http('POST', '/api/real/linked/connect', o || {}), linkSync: after => http('POST', '/api/real/linked/sync', { afterConnect: !!after }), linkDisconnect: id => http('POST', '/api/real/linked/disconnect', { id }), linkOrder: o => http('POST', '/api/real/linked/order', o),
       summary: () => http('GET', '/api/real/summary'), open: f => http('POST', '/api/real/account', f),
       bank: o => http('POST', '/api/real/bank', o), unbank: id => http('POST', '/api/real/bank/remove', { id }),
       transfer: (direction, amount, code) => http('POST', '/api/real/transfer', { direction, amount, code }),
@@ -568,7 +568,7 @@ const wouldPayHTML = () => `<div class="field" style="margin-top:14px"><label>Af
 
 document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT') return; if (el.tagName === 'A') ev.preventDefault(); act(el, ev); });
 
-document.addEventListener('change', ev => { const el = ev.target; if (el.id === 'st-type' && ui.stP){ ui.stP.type = el.value; return render(); } if (el.id === 'st-acc'){ ui.stAcc = +el.value || 0; return; } if (el.id === 'tax-y'){ ui.taxYear = +el.value; return render(); } if (el.dataset && el.dataset.act === 'setrisk'){ Store.setRisk(el.value).then(() => toast('Investing style updated.'), errToast); return; } if (el.dataset && el.dataset.act === 'role'){ Store.setRole(el.dataset.gid, el.dataset.pid, el.value).then(() => toast('Role updated.'), errToast); } });
+document.addEventListener('change', ev => { const el = ev.target; if (el.id === 'pref-acct'){ Store.real.tradePref({ defaultAcct: el.value }).then(r => { if (ui.linked) ui.linked.prefs = r.prefs; toast('Saved.'); }, errToast); return; } if (el.id === 'st-type' && ui.stP){ ui.stP.type = el.value; return render(); } if (el.id === 'st-acc'){ ui.stAcc = +el.value || 0; return; } if (el.id === 'tax-y'){ ui.taxYear = +el.value; return render(); } if (el.dataset && el.dataset.act === 'setrisk'){ Store.setRisk(el.value).then(() => toast('Investing style updated.'), errToast); return; } if (el.dataset && el.dataset.act === 'role'){ Store.setRole(el.dataset.gid, el.dataset.pid, el.value).then(() => toast('Role updated.'), errToast); } });
 
 document.addEventListener('input', ev => { const el = ev.target; if (el.dataset && el.dataset.draft) ui.drafts[el.dataset.draft] = el.value; });
 

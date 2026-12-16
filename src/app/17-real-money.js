@@ -139,7 +139,19 @@ function vReal(){
   const openOrders = R.orders.filter(o => ROPEN.includes(o.status));
   const inst = R.instant || {};
   if (R.account.connect) return env + realCopySection() + connectedAccount(R) + linkedSection() + brokerLine();
-  return env + realCopySection() + `${R.paused ? '<div class="banner ember" style="margin-bottom:14px">Trading is paused right now. Deposits and withdrawals still work.</div>' : ''}
+  const paused = R.paused ? '<div class="banner ember" style="margin-bottom:14px">Trading is paused right now. Deposits and withdrawals still work.</div>' : '';
+  const bankSec = `<section class="block"><header><h2>Bank account</h2></header><div class="list">${bank ? `<div class="row"><div class="grow"><b>${esc(bankLabel(bank))}</b><div class="small muted">${esc(bank.status === 'APPROVED' ? 'Linked' : bank.status)}</div></div><button class="btn sm ghost" data-act="runbank" data-id="${esc(bank.id)}">Remove</button></div>`
+    : `<div class="row"><div class="grow"><b>No bank linked</b><div class="small muted">Link a bank account to deposit and withdraw.</div></div><button class="btn sm" data-act="rbank">Link a bank</button></div>`}</div></section>`;
+  /* Item 145: with linked brokerages, every account in one list under a combined total; this account's own sections follow. */
+  if (linkedOn() && ui.linked && linkedAccounts().length) return env + realCopySection() + paused + linkedSection({ alpaca: true })
+    + (inst.outstanding ? `<p class="hint">${usd(inst.outstanding)} of instant deposit is available to invest and becomes withdrawable when your bank transfer clears.</p>` : '')
+    + (openOrders.length ? `<section class="block"><header><h2>Open orders · ${acctName()}</h2></header><div class="list">${openOrders.map(o => orderRow(o, true)).join('')}</div></section>` : '')
+    + bankSec.replace('<h2>Bank account</h2>', `<h2>Bank account · ${acctName()}</h2>`)
+    + `<section class="block"><header><h2>Activity · ${acctName()}</h2><a class="small" href="#/documents">Brokerage statements and tax documents</a></header><div class="list">
+    ${R.transfers.map(t => `<div class="row"><div class="grow"><b>${t.direction === 'INCOMING' ? 'Deposit' : 'Withdrawal'}</b><div class="small muted">${new Date(t.createdAt).toLocaleDateString('en-US', { month:'short', day:'numeric' })}, ${esc(TSTATUS[t.status] || t.status)}</div></div><b class="num">${t.direction === 'INCOMING' ? '+' : '−'}${usd(t.amount)}</b></div>`).join('')}
+    ${R.orders.filter(o => !ROPEN.includes(o.status)).slice(0, 15).map(o => orderRow(o, false)).join('')}
+    ${!R.transfers.length && !R.orders.length ? '<div class="empty">No activity yet.</div>' : ''}</div></section>` + brokerLine();
+  return env + realCopySection() + `${paused}
   <div class="panel hero" style="border-color:color-mix(in srgb, var(--blue) 40%, var(--line))"><div style="display:flex;justify-content:space-between;align-items:center"><span class="muted">${acctName()}</span>${isTestBroker() ? '<span class="tag">Test</span>' : ''}</div>
     <div class="value num">${usd(B.equity)}</div>
     <div class="num"><span class="${sgn(dayCh)}">${pct(dayCh)}</span> <span class="muted">today</span></div>
@@ -222,10 +234,15 @@ function vStatements(){
   <div class="list">${D ? (D.map(d => `<div class="row"><div class="grow"><b>${esc(d.name || d.type)}</b><div class="small muted">${esc(String(d.date || '').slice(0, 10))}</div></div><a class="btn sm ghost" href="/api/real/documents/${encodeURIComponent(d.id)}" download>Download</a></div>`).join('') || '<div class="empty">No documents yet. Your first monthly statement arrives after your first month.</div>') : '<div class="empty">Loading…</div>'}</div>`;
 }
 
-function rTradeSheet(sym, side){
-  const R = ui.real; if (!R || !R.balances) return;
-  const st = { sym: sym || 'AAPL', side: side || 'buy', by: side === 'sell' ? 'shares' : 'dollars', amt: '', step: 'edit', type: 'market', lp: '', tif: 'day', chip: null };
-  const held = () => ((R.positions || []).find(p => p.sym === st.sym) || {}).qty || 0;
+/* Item 144: one order screen for every account: the one opened through Pocket (or connected Alpaca) and linked
+   brokerages that can trade. acctId picks the account; otherwise the default from Settings, then the last one used,
+   and for a sell, the account that holds the stock. */
+function rTradeSheet(sym, side, acctId){
+  const R = ui.real, first = pickTradeAccount(sym, side, acctId); if (!first) return false;
+  const st = { sym: sym || 'AAPL', side: side || 'buy', by: side === 'sell' ? 'shares' : 'dollars', amt: '', step: 'edit', type: 'market', lp: '', tif: 'day', chip: null, acct: first, offer: null };
+  const A = () => tradeAccounts().find(a => a.id === st.acct) || tradeAccounts().find(a => a.canTrade);
+  if (!A().notional) st.by = 'shares';
+  const held = () => +(((A().positions || []).find(p => p.sym === st.sym) || {}).qty || 0);
   const px = () => (ui.rquotes && ui.rquotes[st.sym]) || Market.price(st.sym);
   openModal('<div id="rts"></div>', sh => {
     const root = sh.querySelector('#rts'), q = id => root.querySelector('#' + id);
@@ -234,36 +251,40 @@ function rTradeSheet(sym, side){
       const lim = st.type === 'limit' ? parseFloat(st.lp) || 0 : 0, a = parseFloat(st.amt) || 0, p = lim > 0 ? lim : px(), shares = st.by === 'dollars' ? a / p : a, dollars = st.by === 'dollars' ? a : a * p;
       q('r-est').textContent = st.by === 'dollars' ? '≈ ' + shs(Math.floor(shares * 1000) / 1000) + ' shares at ' + usd(p) : '≈ ' + usd(dollars);
       let ok = a > 0, after = '';
-      const bp = R.balances.buyingPower || 0, pendIn = (R.transfers || []).filter(t => t.direction === 'INCOMING' && ['QUEUED', 'SENT_TO_CLEARING', 'APPROVAL_PENDING', 'PENDING', 'SUBMITTED'].includes(t.status)).reduce((s, t) => s + Number(t.amount || 0), 0);
+      const bp = +A().bp || 0, pendIn = !A().alpaca ? 0 : ((R && R.transfers) || []).filter(t => t.direction === 'INCOMING' && ['QUEUED', 'SENT_TO_CLEARING', 'APPROVAL_PENDING', 'PENDING', 'SUBMITTED'].includes(t.status)).reduce((s, t) => s + Number(t.amount || 0), 0);
       let why = a > 0 ? '' : 'Enter an amount to continue.';
       if (st.side === 'buy'){ const left = bp - dollars; after = 'Buying power left: ' + usd(Math.max(0, left));
         if (left < -0.01){ ok = false; why = why || (bp < 0.01 ? (pendIn > 0 ? `Your ${usd(pendIn)} deposit is still on its way, so you don't have buying power yet. You can trade as soon as it arrives, usually within 1 to 3 business days.` : "You don't have any buying power yet. Add money to your account to start trading.")
-          : `That's more than your ${usd(bp)} of buying power. Lower the amount, or tap Max to use all of it.` + (pendIn > 0 ? ` Your ${usd(pendIn)} deposit is still on its way and will add to it.` : '')); } if (st.by === 'dollars' && a > 0 && a < 1){ ok = false; after = 'The minimum order is $1.'; } }
-      else { const h = held(); if (!h){ ok = false; why = `You don't own any ${st.sym} in your real account, so there's nothing to sell. Switch to Buy, or pick a stock you own.`; } else if (shares > h + 1e-6){ ok = false; why = why || `You own ${shs(h)} shares of ${st.sym}. Lower the amount, or tap Max to sell all of them.`; } else after = "You'll keep " + shs(Math.max(0, h - shares)) + ' shares.'; }
+          : `That's more than the ${usd(bp)} of buying power in ${A().label}. Lower the amount, or tap Max to use all of it.` + (pendIn > 0 ? ` Your ${usd(pendIn)} deposit is still on its way and will add to it.` : '')); } if (st.by === 'dollars' && a > 0 && a < 1){ ok = false; after = 'The minimum order is $1.'; } }
+      else { const h = held(); if (!h){ ok = false; why = `You don't own any ${st.sym} in ${A().label}, so there's nothing to sell. Switch to Buy, pick a stock you own, or choose another account.`; } else if (shares > h + 1e-6){ ok = false; why = why || `You own ${shs(h)} shares of ${st.sym}. Lower the amount, or tap Max to sell all of them.`; } else after = "You'll keep " + shs(Math.max(0, h - shares)) + ' shares.'; }
+      if (st.by === 'dollars' && !A().notional){ ok = false; why = why || `${A().institution || 'This brokerage'} doesn't take dollar amounts. Switch to Shares to continue.`; }
       if (st.type === 'limit' && st.by === 'dollars'){ ok = false; why = why || 'Limit orders are placed in shares. Switch to Shares to continue.'; }
       if (st.type === 'limit' && !(lim > 0)){ ok = false; why = why || 'Enter a limit price to continue.'; }
       if (st.type === 'limit' && st.tif === 'gtc' && a > 0 && Math.abs(a - Math.round(a)) > 1e-9){ ok = false; why = why || 'Good till canceled orders need whole shares. Enter a whole number, or choose Day for fractional shares.'; }
       whyNot(q('r-after'), q('r-rev'), ok && !why ? '' : (why || after), after);
     }
     function draw(){
+      const TA = tradeAccounts();
       root.innerHTML = `<header><h2>${isTestBroker() ? 'Order (test)' : 'Order'}</h2><button class="x" data-close aria-label="Close">×</button></header>
+        ${TA.length > 1 ? `<div class="field"><label for="r-acct">Account</label><select class="input" id="r-acct">${TA.map(a => `<option value="${esc(a.id)}"${a.id === st.acct ? ' selected' : ''}${a.canTrade ? '' : ' disabled'}>${a.label}${a.canTrade ? (a.bp != null ? ' · ' + usd(a.bp) + ' buying power' : '') : ' · ' + a.why}</option>`).join('')}</select></div>` : `<p class="small muted" style="margin-top:0">Account: ${A().label}</p>`}
         <div class="field"><label for="r-q">Stock</label>
           <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)">${logo(st.sym)}<span class="sym">${esc(st.sym)}</span><span class="grow muted ellip" style="flex:1">${esc((Market.MAP[st.sym] || {}).n || '')}</span><b class="num" id="r-px">${usd(px())}</b></div>
           ${lowPriceNote(st.sym)}<input class="input" id="r-q" data-nofocus placeholder="Search name or ticker" autocomplete="off" aria-label="Search for a stock" style="margin-top:8px"><div id="r-res" class="list" style="display:none;margin-top:6px"></div></div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><div class="seg" id="r-side"><button data-k="buy" class="${st.side === 'buy' ? 'on' : ''}">Buy</button><button data-k="sell" class="${st.side === 'sell' ? 'on' : ''}">Sell</button></div><div class="seg" id="r-by"><button data-k="dollars" class="${st.by === 'dollars' ? 'on' : ''}">Dollars</button><button data-k="shares" class="${st.by === 'shares' ? 'on' : ''}">Shares</button></div></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><div class="seg" id="r-side"><button data-k="buy" class="${st.side === 'buy' ? 'on' : ''}">Buy</button><button data-k="sell" class="${st.side === 'sell' ? 'on' : ''}">Sell</button></div><div class="seg" id="r-by"><button data-k="dollars" class="${st.by === 'dollars' ? 'on' : ''}"${A().notional ? '' : ' disabled title="This brokerage takes whole shares only"'}>Dollars</button><button data-k="shares" class="${st.by === 'shares' ? 'on' : ''}">Shares</button></div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px" id="r-chips">${quickChips(st.side, st.by).map(([k, l]) => `<button class="btn sm ${st.chip === k ? '' : 'ghost'}" data-k="${k}" ${st.side === 'sell' && !held() ? 'disabled' : ''}>${l}</button>`).join('')}</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><div class="seg" id="r-type"><button data-k="market" class="${st.type === 'market' ? 'on' : ''}">Market</button><button data-k="limit" class="${st.type === 'limit' ? 'on' : ''}">Limit</button></div>${st.type === 'limit' ? `<div class="seg" id="r-tif"><button data-k="day" class="${st.tif === 'day' ? 'on' : ''}">Day</button><button data-k="gtc" class="${st.tif === 'gtc' ? 'on' : ''}">Good till canceled</button></div>` : ''}</div>
         ${st.type === 'limit' ? `<div class="field"><label for="r-lp">Limit price ($)</label><input class="input num" id="r-lp" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(st.lp)}"><div class="hint">${st.side === 'buy' ? 'Buys only at this price or lower.' : 'Sells only at this price or higher.'} ${st.tif === 'gtc' ? 'Stays open until it fills or you cancel it.' : 'Cancels at the end of the day if it hasn\'t filled.'}</div></div>` : ''}
         <div class="field"><label for="r-amt">${st.by === 'dollars' ? 'Amount in dollars' : 'Number of shares'}</label><input class="input num" id="r-amt" type="number" min="0" step="any" inputmode="decimal" value="${esc(st.amt)}"></div>
         <div class="est"><span>Estimate</span><b class="num" id="r-est">—</b></div><div class="hint" id="r-after" style="margin:-6px 0 14px"></div>
         <button class="btn" id="r-rev" style="width:100%">Review order</button>`;
-      wireStockSearch(q('r-q'), q('r-res'), { current: () => st.sym, held: () => (R.positions || []).filter(p => p.qty > 0).map(p => p.sym),
+      if (q('r-acct')) q('r-acct').onchange = () => { st.acct = q('r-acct').value; st.chip = null; if (!A().notional && st.by === 'dollars'){ st.amt = convertAmount(st.amt, 'shares', px(), true); st.by = 'shares'; } draw(); };
+      wireStockSearch(q('r-q'), q('r-res'), { current: () => st.sym, held: () => (A().positions || []).filter(p => p.qty > 0 && p.kind !== 'crypto').map(p => p.sym),
         onPick: sym => { st.sym = sym; if (st.side === 'sell'){ st.amt = ''; st.chip = null; } if (st.type === 'limit') st.lp = px().toFixed(2); draw(); refreshQuote(); } });
       q('r-side').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.k === st.side) return; st.side = b.dataset.k; st.by = st.side === 'sell' || st.type === 'limit' ? 'shares' : 'dollars'; st.amt = ''; st.chip = null; draw(); };
-      q('r-by').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.k === st.by) return; const p = st.type === 'limit' ? (parseFloat(st.lp) || px()) : px();
+      q('r-by').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled || b.dataset.k === st.by) return; const p = st.type === 'limit' ? (parseFloat(st.lp) || px()) : px();
         st.amt = st.chip === '1' && st.side === 'sell' ? quickAmount('1', { side: 'sell', by: b.dataset.k, price: p, held: held() }) : convertAmount(st.amt, b.dataset.k, p, st.type === 'limit' && st.tif === 'gtc'); st.by = b.dataset.k; if (st.side === 'buy') st.chip = null; draw(); };
       q('r-chips').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; const k = b.dataset.k; st.chip = k;
-        st.amt = quickAmount(k, { side: st.side, by: st.by, power: R.balances.buyingPower || 0, price: st.type === 'limit' ? (parseFloat(st.lp) || px()) : px(), held: held(), whole: st.type === 'limit' }); draw(); };
+        st.amt = quickAmount(k, { side: st.side, by: st.by, power: +A().bp || 0, price: st.type === 'limit' ? (parseFloat(st.lp) || px()) : px(), held: held(), whole: st.type === 'limit' }); draw(); };
       q('r-amt').oninput = () => { st.amt = q('r-amt').value; st.chip = null; upd(); };
       q('r-type').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.k === st.type) return; st.type = b.dataset.k; if (st.type === 'limit'){ if (!st.lp) st.lp = px().toFixed(2); if (st.by === 'dollars'){ st.amt = convertAmount(st.amt, 'shares', parseFloat(st.lp), true); st.by = 'shares'; } if (st.side === 'buy') st.chip = null; } draw(); };
       if (q('r-tif')) q('r-tif').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.tif = b.dataset.k; draw(); };
@@ -274,15 +295,25 @@ function rTradeSheet(sym, side){
       const a = parseFloat(st.amt) || 0, p = px();
       st.step = 'review';
       root.innerHTML = `<header><h2>Review order</h2><button class="x" data-close aria-label="Close">×</button></header>
-        <div class="list">${[['Account', acctName()], ['Order', (st.side === 'buy' ? 'Buy ' : 'Sell ') + st.sym + (st.type === 'limit' ? ` with a limit of ${usd(parseFloat(st.lp))} (${st.tif === 'gtc' ? 'good till canceled' : 'day'})` : ' at market')], st.side === 'sell' && st.chip === '1' ? ['Shares', 'All ' + shs(held())] : [st.by === 'dollars' ? 'Amount' : 'Shares', st.by === 'dollars' ? usd(a) : shs(a)], ['Latest price', usd(p)], ['Estimated ' + (st.by === 'dollars' ? 'shares' : (st.side === 'buy' ? 'cost' : 'proceeds')), st.by === 'dollars' ? shs(Math.floor(a / p * 1000) / 1000) : usd(a * p)]].map(([x, y]) => `<div class="row"><div class="grow muted">${x}</div><b class="num">${y}</b></div>`).join('')}</div>
-        <p class="hint" style="margin:14px 0">${term('market', 'Market orders')} fill at the next available price, which can differ from the estimate. Orders placed while the market is closed fill after it opens. ${disclose()}</p>
+        <div class="list">${[['Account', A().label], ['Order', (st.side === 'buy' ? 'Buy ' : 'Sell ') + st.sym + (st.type === 'limit' ? ` with a limit of ${usd(parseFloat(st.lp))} (${st.tif === 'gtc' ? 'good till canceled' : 'day'})` : ' at market')], st.side === 'sell' && st.chip === '1' ? ['Shares', 'All ' + shs(held())] : [st.by === 'dollars' ? 'Amount' : 'Shares', st.by === 'dollars' ? usd(a) : shs(a)], ['Latest price', usd(p)], ['Estimated ' + (st.by === 'dollars' ? 'shares' : (st.side === 'buy' ? 'cost' : 'proceeds')), st.by === 'dollars' ? shs(Math.floor(a / p * 1000) / 1000) : usd(a * p)]].map(([x, y]) => `<div class="row"><div class="grow muted">${x}</div><b class="num">${y}</b></div>`).join('')}</div>
+        <p class="hint" style="margin:14px 0">${A().alpaca ? `${term('market', 'Market orders')} fill at the next available price, which can differ from the estimate. Orders placed while the market is closed fill after it opens. ${disclose()}`
+          : `${st.type === 'market' && !Clock.session().open ? '<b>The market is closed.</b> ' + esc(A().institution || 'Your brokerage') + ' may hold this order until the market opens, or reject it. ' : ''}${st.type === 'market' ? 'Market orders fill at the next available price, which can differ from the estimate. ' : ''}This order goes to your ${esc(A().institution || 'brokerage')} account, and its terms apply. Pocket isn't a broker-dealer.`}</p>
+        <div id="r-offer"></div>
         <div style="display:flex;gap:10px"><button class="btn ghost" id="r-back">Back</button><button class="btn" id="r-place" style="flex:1">Place ${st.side} order</button></div>`;
       q('r-back').onclick = () => { st.step = 'edit'; draw(); };
       q('r-place').onclick = async () => {
         q('r-place').disabled = true;
         try { const o = { sym: st.sym, side: st.side }; if (st.side === 'sell' && st.chip === '1') o.qty = held(); else if (st.by === 'dollars') o.notional = a; else o.qty = a; if (st.type === 'limit'){ o.type = 'limit'; o.limitPrice = parseFloat(st.lp); o.tif = st.tif; }
-          await Store.real.order(o); closeModal(); toast(`Order sent: ${st.side === 'buy' ? 'buy' : 'sell'} ${st.by === 'dollars' ? usd(a) + ' of' : shs(a)} ${st.sym}. We'll tell you when it fills.`); loadReal();
-        } catch(e){ q('r-place').disabled = false; errToast(e); }
+          const acc = A(); rememberTradeAccount(acc.id);
+          if (acc.alpaca){ await Store.real.order(o); closeModal(); toast(`Order sent: ${st.side === 'buy' ? 'buy' : 'sell'} ${st.by === 'dollars' ? usd(a) + ' of' : shs(a)} ${st.sym}. We'll tell you when it fills.`); loadReal(); return; }
+          const r = await Store.real.linkOrder(Object.assign({ accountId: acc.snapId, price: px() }, o)); closeModal();
+          toast(r.order.status === 'filled' ? `Filled in ${r.order.label || 'your brokerage'}: ${st.side === 'buy' ? 'bought' : 'sold'} ${st.sym}.` : `Order sent to ${r.order.label || 'your brokerage'}. We'll tell you when it fills.`, { ms: 6000 });
+          setTimeout(() => loadLinked(true), 1500);
+        } catch(e){ q('r-place').disabled = false;
+          if (e.code === 'notional'){ const acc = A(); if (ui.linked) ui.linked.connections.forEach(c => { if (c.accounts.some(x => 'snap:' + x.id === acc.id)) c.noNotional = true; });
+            const n = e.shares || 0; q('r-offer').innerHTML = `<div class="banner" style="margin-bottom:12px">${esc(e.message)} ${n >= 1 ? `<div style="margin-top:8px"><button class="btn sm" id="r-whole">Use ${n} whole share${n === 1 ? '' : 's'} (about ${usd(n * (e.price || px()))})</button></div>` : '<div style="margin-top:6px">That amount is less than one share.</div>'}</div>`;
+            const w = q('r-whole'); if (w) w.onclick = () => { st.by = 'shares'; st.amt = String(n); st.chip = null; review(); }; return; }
+          errToast(e); }
       };
     }
     draw(); refreshQuote();

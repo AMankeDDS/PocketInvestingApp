@@ -22,7 +22,7 @@ async function act(el, ev){ /* eslint-disable-line */
     case 'sampleact': return busy(async () => { const cur = Store.settings.sampleActivity || {}; const next = Object.assign({}, cur, { [el.dataset.k]: !cur[el.dataset.k] }); await Store.setSampleActivity(next); toast('Sample activity updated.'); });
     case 'hometab': ui.homeTab = el.dataset.k; if (ui.homeTab === 'real') ui.real = null; return render();
     case 'realrefresh': ui.real = null; return render();
-    case 'rtrade': return rTradeSheet();
+    case 'rtrade': return rTradeSheet(undefined, 'buy', 'alpaca');
     case 'rdeposit': return rTransferSheet('in');
     case 'rwithdraw': return rTransferSheet('out');
     case 'rbank': return rBankSheet();
@@ -140,7 +140,11 @@ async function act(el, ev){ /* eslint-disable-line */
     case 'delcomment': return busy(async () => { if (!confirm('Delete this comment?')) return; await Store.deleteComment(id); toast('Comment deleted.'); });
     case 'trade': ev.preventDefault();
       if (Store.site.realMoney){ const R = ui.real;
-        if (R && R.account && R.account.status === 'ACTIVE' && R.balances) return rTradeSheet(el.dataset.sym || 'AAPL', el.dataset.side || 'buy');
+        /* Item 144: one order screen for every account that can trade. Make sure both kinds of account are loaded first. */
+        if ((!R || (linkedOn() && !ui.linked)) && !el.dataset.waited){ el.dataset.waited = '1';
+          return Promise.all([R ? null : Store.real.summary().then(r => { ui.real = r; }, () => {}), linkedOn() && !ui.linked ? Store.real.linked().then(r => { ui.linked = r; }, () => { ui.linked = { connections: [], orphanAccounts: [] }; }) : null])
+            .then(() => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); delete el.dataset.waited; }); }
+        if (pickTradeAccount(el.dataset.sym, el.dataset.side || 'buy')) return rTradeSheet(el.dataset.sym || 'AAPL', el.dataset.side || 'buy');
         if (isConnectSite() && R && (!R.account || R.account.status === 'RECONNECT' || (R.account.connect && !R.account.connect.tradingOn))) return connectFirstSheet(el.dataset.sym);
         if (R && !R.account){ toast('Open your brokerage account first.'); location.hash = '#/portfolio'; return; }
         toast('Loading your brokerage account…'); location.hash = '#/portfolio'; if (!R) loadReal(); return; }

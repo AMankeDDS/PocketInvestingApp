@@ -381,6 +381,7 @@ function mount(app, d){
     const row = (await q('SELECT * FROM real_orders WHERE id = $1', [id])).rows[0];
     if (row.status === 'filled' && d.onOrderUpdate) d.onOrderUpdate(row, 'filled', Number(row.filled_qty || 0), Number(row.filled_avg_price || 0)).catch(e => console.error('copy hook', e.message));
     funnel(x.u.id, 'traded');
+    q(`INSERT INTO trade_prefs (user_id, last_acct) VALUES ($1, 'alpaca') ON CONFLICT (user_id) DO UPDATE SET last_acct = 'alpaca', updated_at = now()`, [x.u.id]).catch(() => {});
     ok(res, { order: orderView(row) });
   }));
   app.post('/api/real/cancel', wrap(async (req, res) => {

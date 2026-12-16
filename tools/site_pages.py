@@ -6,7 +6,7 @@ import legal
 SITE = os.path.join(os.path.dirname(__file__), '..', 'public', 'site')
 home = open(os.path.join(SITE, 'index.html')).read()
 style = home[home.index('<style>'):home.index('</style>') + 8]
-FOOT_LINKS = [('Pricing', '/site/pricing.html'), ('FAQ', '/site/faq.html'), ('About', '/site/about.html'), ('Security', '/site/security.html'), ('Disclosures', '/site/disclosures.html'), ('Community guidelines', '/site/guidelines.html'), ('Status', '/status'), ('Privacy', '/site/privacy.html'), ('Terms', '/site/terms.html')]
+FOOT_LINKS = [('Pricing', '/site/pricing.html'), ('FAQ', '/site/faq.html'), ('About', '/site/about.html'), ('Contact', '/site/contact.html'), ('Security', '/site/security.html'), ('Disclosures', '/site/disclosures.html'), ('Community guidelines', '/site/guidelines.html'), ('Status', '/status'), ('Privacy', '/site/privacy.html'), ('Terms', '/site/terms.html')]
 FOOTER = '''<footer><div class="wrap">
   <div class="row"><a class="brand" href="/"><img src="/icons/icon-192.png" alt="">Pocket Investing</a><span><a href="https://demo.pocketinvesting.com">Try the demo</a> &nbsp; <a href="/#invite">Request an invite</a> &nbsp; <a href="https://app.pocketinvesting.com">Beta sign in</a></span></div>
   <nav class="footlinks" aria-label="Site">''' + ' '.join(f'<a href="{h}">{l}</a>' for l, h in FOOT_LINKS) + '''</nav>
@@ -75,6 +75,13 @@ PAGES['about'] = ('About', 'What Pocket Investing is and why it exists.', '''<h1
 <h2>What Pocket is</h2><p>Pocket is a social investing app. You can invest on your own, follow investors you trust and copy their trades with your approval, or invest together with friends, family or an investment club that votes on what to buy.</p>
 <h2>What we believe</h2><ul><li><b>Your money, your call.</b> You choose who to follow and how copying works. Today, every copied trade waits for your approval.</li><li><b>Groups need structure.</b> Clear roles, voting rules and shared records keep groups fair.</li><li><b>Honesty about risk.</b> No hype, no promises, and sample data is always labeled.</li></ul>
 <h2>Contact</h2><p>Questions, ideas or press: <a href="mailto:andrew@pocketinvesting.com">andrew@pocketinvesting.com</a>. Pocket Investing, Inc. is a Delaware corporation based in Connecticut.</p>''')
+PAGES['contact'] = ('Contact', 'How to reach Pocket Investing.', '''<h1>Contact us</h1><p class="lead">We read every message.</p>
+<div class="card"><b>Help with your account</b><br>Email <a href="mailto:support@pocketinvesting.com">support@pocketinvesting.com</a>, or tap Feedback or Help in the app. Include your username, not your password. We'll never ask for your password or sign-in codes.</div>
+<div class="card"><b>Brokerage accounts</b><br>For an account opened through Pocket, contact us at <a href="mailto:support@pocketinvesting.com">support@pocketinvesting.com</a>. For an account you linked from another brokerage, like Webull or Robinhood, contact that brokerage about your money, statements or taxes. You can disconnect a linked account any time in Pocket.</div>
+<div class="card"><b>Privacy and data requests</b><br>To get a copy of your data, correct it or delete your account, use Settings in the app or email <a href="mailto:support@pocketinvesting.com">support@pocketinvesting.com</a>. See the <a href="/site/privacy.html">Privacy Policy</a>.</div>
+<div class="card"><b>Security concerns</b><br>If you think someone got into your account, change your password and email <a href="mailto:support@pocketinvesting.com">support@pocketinvesting.com</a> with "Security" in the subject.</div>
+<div class="card"><b>Partners, investors and press</b><br><a href="mailto:andrew@pocketinvesting.com">andrew@pocketinvesting.com</a></div>
+<h2>Mailing address</h2><p>Pocket Investing, Inc., a Delaware corporation based in Connecticut.<br><span data-co-addr-inline></span></p>''')
 PAGES['security'] = ('Security', 'How Pocket Investing protects your account.', '''<h1>Security</h1><p class="lead">How we protect your account, and what you can do.</p>
 <div class="card"><b>Approval on every copied trade.</b> Nothing trades in your account without your OK.</div>
 <div class="card"><b>Two-step sign-in.</b> Use an authenticator app for a code at sign-in. It's required for real-money accounts and Pocket admins, and you get backup codes in case you lose your phone.</div>

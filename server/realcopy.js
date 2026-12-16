@@ -34,11 +34,14 @@ function mount(app, d){
     } else if (status === 'filled' && (o.source || 'personal') === 'personal') await leaderFilled(o, Number(filledQty), Number(filledPrice));
   };
 
-  async function leaderFilled(o, qty, px){
+  /* over: the leader's account value and holding after the fill, when the trade was in a linked brokerage (item 152). */
+  async function leaderFilled(o, qty, px, over){
     if (!(qty > 0) || !(px > 0)) return;
-    const leaderPid = 'u_' + o.user_id, la = await acct(o.user_id); if (!la) return;
+    const leaderPid = 'u_' + o.user_id;
     let lEquity = 0, lHeldAfter = 0;
-    try { lEquity = Number((await alpaca.tradingAccount(la.alpaca_id)).equity || 0); lHeldAfter = Number((((await alpaca.positions(la.alpaca_id)) || []).find(p => p.symbol === o.sym) || {}).qty || 0); } catch (e){}
+    if (over){ lEquity = Number(over.equity || 0); lHeldAfter = Number(over.heldAfter || 0); }
+    else { const la = await acct(o.user_id); if (!la) return;
+      try { lEquity = Number((await alpaca.tradingAccount(la.alpaca_id)).equity || 0); lHeldAfter = Number((((await alpaca.positions(la.alpaca_id)) || []).find(p => p.symbol === o.sym) || {}).qty || 0); } catch (e){} }
     /* What share of the leader's account this trade was (buys), or of their position (sells). */
     const fraction = o.side === 'buy' ? Math.min(1, lEquity > 0 ? qty * px / lEquity : 0) : Math.min(1, qty / Math.max(qty, lHeldAfter + qty));
     if (!(fraction > 0)) return;
@@ -52,7 +55,10 @@ function mount(app, d){
       const uid = pid.replace(/^u_/, ''), fa = await acct(uid), id = newId();
       const base = [id, o.user_id, o.id, uid, f.gid, o.sym, o.side, px, qty];
       /* No active Alpaca account: use a trade-enabled linked brokerage, if they have one (item 130). */
-      const sa = (!fa || fa.status !== 'ACTIVE') && d.snap && d.snap.on() ? await d.snap.tradeAccount(uid).catch(() => null) : null;
+      /* The follower's default trading account (item 151) when it's a linked one; otherwise Alpaca, then any linked account that can trade. */
+      const pref = d.snap && d.snap.on() && d.snap.prefsOf ? await d.snap.prefsOf(uid).catch(() => null) : null;
+      const prefSnap = pref && String(pref.defaultAcct || '').startsWith('snap:') ? await d.snap.tradeAccount(uid, pref.defaultAcct.slice(5)).catch(() => null) : null;
+      const sa = prefSnap || ((!fa || fa.status !== 'ACTIVE') && d.snap && d.snap.on() ? await d.snap.tradeAccount(uid).catch(() => null) : null);
       if (sa){
         let sug = 0, why = null;
         if (o.side === 'buy'){ sug = r6(fraction * Number(sa.total || 0) * f.pct / px); if (!(sug > 0)) why = 'No money in the account to copy with'; }
@@ -79,6 +85,7 @@ function mount(app, d){
     }
   }
 
+  d.leaderFilled = leaderFilled;
   const view = async r => ({ id: r.id, account: r.account_ref || 'alpaca', leader: await name(r.leader_user), gid: r.gid, sym: r.sym, side: r.side, leaderPrice: Number(r.leader_price), suggested: Number(r.suggested_qty || 0), status: r.status, reason: r.reason,
     expiresTs: r.expires_at ? new Date(r.expires_at).getTime() : null, createdTs: new Date(r.created_at).getTime(), fillPrice: r.fill_price ? Number(r.fill_price) : null, filledQty: r.filled_qty ? Number(r.filled_qty) : null });
   app.get('/api/real/copy-requests', wrap(async (req, res) => {
@@ -100,8 +107,8 @@ function mount(app, d){
       if (!d.snap || !d.snap.on()) return bad(res, "Linked brokerages aren't switched on.");
       const qty2 = r6(Number(r.suggested_qty) * (req.body.fraction === 'half' ? 0.5 : 1)); if (!(qty2 > 0)) return bad(res, 'That amount is too small to place.');
       try {
-        const o = await d.snap.placeOrder(u.id, pick.slice(5), { sym: r.sym, side: r.side, units: qty2, source: 'copy', ref: r.id });
-        await q(`UPDATE real_copy_requests SET status = 'placed', decided_at = now(), account_ref = $2 WHERE id = $1`, [r.id, pick]);
+        const o = await d.snap.placeOrder(u.id, pick.slice(5), { sym: r.sym, side: r.side, units: qty2, source: 'copy', ref: r.id, price: Market.price(r.sym) || Number(r.leader_price) });
+        await q(`UPDATE real_copy_requests SET status = CASE WHEN status IN ('filled', 'failed') THEN status ELSE 'placed' END, decided_at = now(), account_ref = $2 WHERE id = $1`, [r.id, pick]); /* an instant fill already marked it filled */
         q(`UPDATE connect_funnel SET first_trade_at = coalesce(first_trade_at, now()) WHERE user_id = $1`, [u.id]).catch(() => {});
         return ok(res, { status: 'placed', where: o.institution });
       } catch (e){ await q(`UPDATE real_copy_requests SET status = 'failed', reason = $2, decided_at = now() WHERE id = $1`, [r.id, e.message]); return bad(res, e.message); }
