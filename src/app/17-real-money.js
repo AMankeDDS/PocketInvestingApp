@@ -5,7 +5,7 @@ function loadReal(){ if (ui.realLoading) return; ui.realLoading = true; Store.re
 function brokerLine(){
   /* Connect mode: the member's own Alpaca account. */
   if (Store.site.alpacaConnect) return `<p class="hint" style="margin-top:22px">Your brokerage account is held at Alpaca Securities LLC, member FINRA/SIPC. Pocket Investing, Inc. is not a broker-dealer or investment adviser and is not affiliated with Alpaca. ${isTestBroker() ? '<b>' + TEST_NOTE + '</b> ' : ''}Investing involves risk, including loss of principal.</p>`;
-  return `<p class="hint" style="margin-top:22px">Brokerage services are provided by Alpaca Securities LLC, member FINRA/SIPC. Pocket Investing, Inc. is not a broker-dealer. ${isTestBroker() ? '<b>' + TEST_NOTE + '</b> ' : ''}Investing involves risk, including loss of principal. <span class="muted">[Final wording to be confirmed with Alpaca and counsel.]</span></p>`; }
+  return `<p class="hint" style="margin-top:22px">Brokerage services are provided by Alpaca Securities LLC, member FINRA/SIPC. Pocket Investing, Inc. is not a broker-dealer. ${isTestBroker() ? '<b>' + TEST_NOTE + '</b> ' : ''}Investing involves risk, including loss of principal.</p>`; }
 
 const ALPACA_APP = 'https://app.alpaca.markets', ALPACA_SIGNUP = 'https://app.alpaca.markets/signup', POCKET_ABOUT = 'https://pocketinvesting.com/site/about.html';
 function isConnectSite(){ return !!(Store.site.realMoney && Store.site.alpacaConnect); }
@@ -97,6 +97,19 @@ function disconnectSheet(){
     ${A && A.accountNumber ? `<p class="small muted">Account ending ${esc(String(A.accountNumber).slice(-4))}</p>` : ''}
     <div style="display:flex;gap:10px"><button class="btn" data-act="alpdisconnectgo" style="background:var(--loss);border-color:var(--loss)">Disconnect</button><button class="btn ghost" data-close>Keep connected</button></div>`);
 }
+/* Settings, Account tab: the brokerage account opened through Pocket. Matches what Portfolio shows. */
+function brokerSettingsSub(){
+  const R = ui.real; if (!R && !ui.realLoading) loadReal();
+  if (!R) return 'Loading…';
+  if (R.error) return "Couldn't load right now: see Portfolio";
+  const A = R.account;
+  if (!A) return 'Not opened yet: open it from Portfolio, starting at $0';
+  if (A.status === 'ACTIVE') return 'Open: see your balance and statements in Portfolio';
+  if (A.status === 'REJECTED') return esc(A.label || 'Not approved') + ': see Portfolio for next steps';
+  if (A.status === 'ACTION_REQUIRED') return esc(A.label || 'More information needed') + ': see Portfolio';
+  if (['DISABLED', 'ACCOUNT_CLOSED'].includes(A.status)) return esc(A.label || 'Closed');
+  return esc(A.label || 'Submitted') + ': your application is being reviewed';
+}
 /* Settings, Account tab: the Alpaca connection row. */
 function alpacaSettingsRow(){
   const R = ui.real; if (!R && !ui.realLoading) loadReal();
@@ -116,11 +129,11 @@ function vReal(){
   const env = R.alpacaEnv === 'sandbox' ? '<div class="banner text" style="margin-bottom:14px"><b>Test environment.</b>&nbsp;Accounts, deposits and trades here are simulated by the brokerage. No money moves.</div>' : '';
   if (R.require2fa && !R.twofa) return env + `<div class="panel" style="padding:24px"><h2>Turn on two-step sign-in first</h2><p class="muted">Your brokerage account needs a second step when you sign in: a 6-digit code from an authenticator app such as Google Authenticator or 1Password.</p><a class="btn" href="#/security">Set up two-step sign-in</a></div>`;
   if (!R.account && isConnectSite()) return env + realCopySection() + connectCard() + linkedSection() + brokerLine();
-  if (!R.account) return env + `<div class="panel" style="padding:24px"><h2>Open your brokerage account</h2><p class="muted">It takes about five minutes. Your account is held at our brokerage partner, Alpaca, and you approve every trade that touches it. You'll need your Social Security number and address.</p><a class="btn" href="#/open">Open an account</a><p class="hint" style="margin:14px 0 0">Already invest somewhere else? Connecting your existing brokerage account is coming soon.</p></div>${brokerLine()}`;
+  if (!R.account) return env + `<div class="panel" style="padding:24px"><h2>Open your brokerage account</h2><p class="muted">It takes about five minutes. Your account is held at our brokerage partner, Alpaca, and you approve every trade that touches it. You'll need your Social Security number and address.</p><a class="btn" href="#/open">Open an account</a>${linkedOn() ? '' : '<p class="hint" style="margin:14px 0 0">Already invest somewhere else? Connecting your existing brokerage account is coming soon.</p>'}</div>${linkedSection()}${brokerLine()}`;
   if (R.account.status !== 'ACTIVE'){
-    if (R.account.status === 'RECONNECT') return env + `<div class="panel" style="padding:24px"><span class="tag ember">Reconnect needed</span><h2 style="margin-top:12px">Reconnect your Alpaca account</h2><p class="muted">Pocket can't reach your Alpaca account anymore. This happens when access is removed in Alpaca. Your money and holdings at Alpaca aren't affected.</p><a class="btn" href="#/connect">Reconnect</a></div>${brokerLine()}`;
+    if (R.account.status === 'RECONNECT') return env + `<div class="panel" style="padding:24px"><span class="tag ember">Reconnect needed</span><h2 style="margin-top:12px">Reconnect your Alpaca account</h2><p class="muted">Pocket can't reach your Alpaca account anymore. This happens when access is removed in Alpaca. Your money and holdings at Alpaca aren't affected.</p><a class="btn" href="#/connect">Reconnect</a></div>${linkedSection()}${brokerLine()}`;
     const msg = { REJECTED:"The brokerage couldn't approve this application. Contact the Pocket team and we'll help you understand why.", ACTION_REQUIRED:'The brokerage needs more information. Contact the Pocket team and we will help.', DISABLED:'This account is disabled. Contact the Pocket team.', ACCOUNT_CLOSED:'This account is closed.' }[R.account.status] || "Your application is being reviewed. Most are approved within a few minutes; some take a business day. We'll update this screen automatically.";
-    return env + `<div class="panel" style="padding:24px"><span class="tag ${R.account.status === 'REJECTED' ? '' : 'ember'}">${esc(R.account.label)}</span><h2 style="margin-top:12px">Brokerage account</h2><p class="muted">${msg}</p><button class="btn ghost sm" data-act="realrefresh">Refresh</button></div>${brokerLine()}`;
+    return env + `<div class="panel" style="padding:24px"><span class="tag ${R.account.status === 'REJECTED' ? '' : 'ember'}">${esc(R.account.label)}</span><h2 style="margin-top:12px">Brokerage account</h2><p class="muted">${msg}</p><button class="btn ghost sm" data-act="realrefresh">Refresh</button></div>${linkedSection()}${brokerLine()}`;
   }
   const B = R.balances, dayCh = B.lastEquity ? B.equity / B.lastEquity - 1 : 0, bank = (R.banks || [])[0];
   const openOrders = R.orders.filter(o => ROPEN.includes(o.status));

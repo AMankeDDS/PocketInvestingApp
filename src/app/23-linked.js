@@ -81,7 +81,7 @@ function copyAccountPicker(r){
   if (opts.length < 2) return opts.length === 1 && r.account && r.account.startsWith('snap:') ? `<p class="small muted" style="margin:0 0 8px">Goes to: ${opts[0][1]}</p>` : '';
   return `<label class="small" style="display:block;margin:0 0 8px">Place it in <select id="rca-${esc(r.id)}">${opts.map(o => `<option value="${o[0]}"${(r.account || 'alpaca') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label>`;
 }
-function linkedAct(el, ev){
+function linkedAct(el, ev, busy){
   const id = el.dataset.id;
   switch (el.dataset.act){
     case 'lnkadd': return busy(async () => { const r = await Store.real.linkConnect(); ui.linkedDone = null; location.href = r.url; });
