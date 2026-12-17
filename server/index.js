@@ -261,8 +261,8 @@ app.post('/api/signup', authLimit, wrap(async (req, res) => {
   await startSession(req, res, id); ok(res);
 }));
 /* Security activity: recorded for the account holder to review, with a push alert for sign-ins and changes. */
-const EMAIL_SUBJECT = { 'sign-in': 'New sign-in to your Pocket account', freeze: 'Sign-in paused on your Pocket account', lock: 'Your Pocket account is locked', unlock: 'Your Pocket account was unlocked',
-  password: 'Your Pocket password was changed', 'two-step': 'Two-step sign-in changed on your Pocket account', 'sign-out': 'Devices signed out of your Pocket account', bank: 'New bank account linked to Pocket', withdrawal: 'Withdrawal requested from your Pocket account', brokerage: 'Brokerage connection changed on your Pocket account' };
+const EMAIL_SUBJECT = { 'sign-in': 'New sign-in to Pocket', freeze: 'Sign-in paused on your Pocket login', lock: 'Your Pocket login is locked', unlock: 'Your Pocket login was unlocked',
+  password: 'Your Pocket password was changed', 'two-step': 'Two-step sign-in changed on your Pocket login', 'sign-out': 'Devices signed out of Pocket', bank: 'New bank account linked to your brokerage account', withdrawal: 'Withdrawal requested from your brokerage account', brokerage: 'Brokerage connection changed in Pocket' };
 async function securityEvent(req, userId, kind, detail, alert){
   const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim().slice(0, 60), ua = String(req.headers['user-agent'] || '').slice(0, 200);
   let mail = !!EMAIL_SUBJECT[kind];
@@ -681,7 +681,7 @@ app.post('/api/admin/user', wrap(async (req, res) => {
   if (op === 'unlock'){ /* after checking who they are, through a channel already known to be theirs */
     await q('UPDATE users SET locked_at = NULL, freeze_until = NULL, last_freeze_at = NULL, fail_count = 0 WHERE id = $1', [u.id]);
     await q(`UPDATE support_requests SET status = 'answered', updated_at = now() WHERE user_id = $1 AND topic = 'unlock' AND status <> 'closed'`, [u.id]).catch(() => {});
-    securityEvent(req, u.id, 'unlock', 'Account unlocked by the Pocket team', "Your Pocket account was unlocked by the Pocket team. If you didn't ask for this, contact us right away.");
+    securityEvent(req, u.id, 'unlock', 'Account unlocked by the Pocket team', "Your Pocket login was unlocked by the Pocket team. If you didn't ask for this, contact us right away.");
     return ok(res); }
   if (op === 'reset2fa'){ /* after checking who they are: two-step off, backup codes cleared, money moves held 48 hours */
     await q("UPDATE users SET totp_enabled = false, totp_secret = NULL, totp_pending = NULL, money_hold_until = now() + interval '48 hours' WHERE id = $1", [u.id]); await q('DELETE FROM totp_backup WHERE user_id = $1', [u.id]).catch(() => {});

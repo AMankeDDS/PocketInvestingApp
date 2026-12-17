@@ -45,7 +45,7 @@ function bridgeHTML(g){
     <div class="field"><label for="br-u">${b.set ? 'Webhook address (leave blank to keep the current one)' : 'Webhook address'}</label><input class="input" id="br-u" type="url" autocomplete="off" placeholder="https://discord.com/api/webhooks/… or https://hooks.slack.com/services/…">
       <span class="hint">Discord: Server Settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Slack: add the Incoming Webhooks app to a channel.</span></div>
     <div class="field"><label>Send</label><div>${box('trades', 'Group trades')}${box('proposals', 'Proposals and results')}${box('members', 'New members')}${box('posts', 'Group posts')}</div>
-      <span class="hint">Messages include members' display names and are visible to everyone in that Discord or Slack, including people who aren't in the group.${Store.site.realMoney ? ' Real-money trades show the stock and buy or sell only.' : ''}</span></div>
+      <span class="hint">Messages include members' display names and are visible to everyone in that Discord or Slack, including people who aren't in the group.${Store.site.realMoney ? ' Trades show the stock and buy or sell only.' : ''}</span></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="brsave" data-id="${g.id}">${b.set ? 'Save and send a test' : 'Connect and send a test'}</button>${b.set ? `<button class="btn sm ghost" data-act="broff" data-id="${g.id}">Disconnect</button>` : ''}</div></div></section>`;
 }
 function bridgeAct(el, ev, busy){

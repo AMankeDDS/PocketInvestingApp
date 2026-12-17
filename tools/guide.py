@@ -26,11 +26,11 @@ def table(rows):
 
 FEATURE_AREAS = [
   ('accounts', 'Accounts and trading', [
-    ('Your own brokerage account', 'Open an account at Alpaca Securities LLC, member FINRA/SIPC, in your name, or connect one you already have. Deposits, withdrawals, statements and tax documents.', F + EA),
-    ('Link your other brokerages', 'See accounts at other brokerages next to your Pocket account, with balances and holdings refreshed for you. Read-only unless you turn on trading.', F + EA),
+    ('Your own brokerage account', 'Open or connect an account with one of our brokerage partners, in your name. Today that is Alpaca Securities LLC, member FINRA/SIPC. Deposits, withdrawals, statements and tax documents.', F + EA),
+    ('Link your other brokerages', 'See accounts at other brokerages next to your account, with balances and holdings refreshed for you. Read-only unless you turn on trading.', F + EA),
     ('Trade in linked accounts', 'Place orders in a linked account from Pocket, where the brokerage allows it.', P + EA),
     ('Stocks and ETFs', 'Market and limit orders, fractional shares by dollar amount, and extended-hours trading where offered.', F),
-    ('Practice account', 'A simulated-money portfolio to learn the app, test ideas and join leagues. Nothing real at risk.', F),
+    ('Pocket Practice', 'A practice-money version of Pocket to learn the app, test ideas and join leagues, with nothing at risk.', F),
     ('Watchlist, price alerts and news', 'Follow stocks, get an alert when a price crosses a level, and see news on what you own.', F),
     ('Portfolio check', 'Concentration, fund fees, overlapping funds and dividends, in about 30 seconds.', F),
     ('Goals', 'Set a target, like $10,000 by 2028, and see your progress and what to put in each month.', F),
@@ -40,8 +40,8 @@ FEATURE_AREAS = [
     ('Track records', 'Results with the time period always shown, worst drop, yearly swings, typical holding time and trades a month. Free members see the past 3 months.', F),
     ('Full records and compare', 'Every month since an investor started, win rate, best and worst months, and up to three investors side by side.', P),
     ('"What if I\'d copied them"', 'A hypothetical: what an amount you choose would have done copying an investor over a period, next to the S&amp;P 500.', P),
-    ('Copy with practice money', 'Copy an investor\'s trades in your practice account.', F),
-    ('Copy with real money', 'Each trade arrives as a request sized to your account: approve it, take half, or decline. Nothing copies on its own.', P + EA),
+    ('Copy in Pocket Practice', 'Copy an investor\'s trades with practice money.', F),
+    ('Copy in your account', 'Each trade arrives as a request sized to your account: approve it, take half, or decline. Nothing copies on its own.', P + EA),
     ('Copy controls', 'Cap how much a copied buy can spend, scale copies down, skip stocks or sectors, or pause copying.', F),
     ('Values filters', 'Leave out companies in categories you\'d rather not own, in copies and lists.', P),
     ('Famous portfolios', 'Holdings from well-known investors\' public 13F filings, with a practice "try this mix".', F),
@@ -81,7 +81,7 @@ FEATURE_AREAS = [
     ('Creators', 'Founding Leaders build a group around their investing; followers choose whether to copy each trade.', F),
   ]),
   ('safety', 'Safety and privacy', [
-    ('Two-step sign-in', 'An authenticator code at sign-in, backup codes, and fresh codes for withdrawals and bank changes. Required for real money.', F),
+    ('Two-step sign-in', 'An authenticator code at sign-in, backup codes, and fresh codes for withdrawals and bank changes. Required for your account.', F),
     ('Who sees your trades', 'Show each trade to everyone, your followers, or only you. Hide your holdings from your profile.', F),
     ('Security alerts', 'Alerts for new sign-ins and security changes, and a log of recent events.', F),
     ('Notifications you control', 'Choose push and email for each kind of notification, with group chatter bundled.', F),
@@ -91,9 +91,9 @@ FEATURE_AREAS = [
 
 FEATURES = '<h1>Everything in Pocket Investing</h1><p class="lead">Every feature, what it does, and which plan it\'s on.</p>' + \
   '<nav class="toc" aria-label="Areas">' + ''.join(f'<a href="#{k}">{t}</a>' for k, t, _ in FEATURE_AREAS) + '</nav>' + \
-  f'<p>{F} on every plan · {P} Pocket Pro, $9.99 a month · {G} per group, from $19.99 a month · {EA} real-money features opening to early-access members first</p>' + \
+  f'<p>{F} on every plan · {P} Pocket Pro, $9.99 a month · {G} per group, from $19.99 a month · {EA} opening to early-access members first</p>' + \
   ''.join(f'<h2 id="{k}">{t}</h2>' + table(rows) for k, t, rows in FEATURE_AREAS) + \
-  '<div class="card" style="margin-top:28px"><b>Good to know.</b> Brokerage services for real-money accounts are provided by Alpaca Securities LLC, member FINRA/SIPC. Pocket Investing, Inc. is not a broker-dealer or investment adviser, and nothing on Pocket is a recommendation. Track records show their time period, and past results don\'t predict future returns. <a href="/site/pricing.html">Compare plans</a> · <a href="/site/help/">Help guide</a> · <a href="/site/disclosures.html">Disclosures</a></div>'
+  '<div class="card" style="margin-top:28px"><b>Good to know.</b> Brokerage services are provided by our brokerage partner, Alpaca Securities LLC, member FINRA/SIPC. Pocket Investing, Inc. is not a broker-dealer or investment adviser, and nothing on Pocket is a recommendation. Track records show their time period, and past results don\'t predict future returns. <a href="/site/pricing.html">Compare plans</a> · <a href="/site/help/">Help guide</a> · <a href="/site/disclosures.html">Disclosures</a></div>'
 
 # ---------------- help guide ----------------
 def crumb(t): return f'<p class="crumb"><a href="/site/help/">Help</a> › {t}</p>'
@@ -102,15 +102,15 @@ HELP_TOPICS = [
 <h2>Get in</h2><p>Request early access at <a href="/#invite">pocketinvesting.com</a>, or use an invite link from a member of a group. You can try the <a href="https://demo.pocketinvesting.com">demo</a> any time without an account: it uses sample people and simulated prices.</p>
 <h2>Add Pocket to your Home Screen</h2><p>Pocket runs in your phone's browser. Add it to your Home Screen and it opens full screen, with notifications for approvals and alerts.</p>
 <ol class="steps2"><li><b>iPhone:</b> open pocketinvesting.com in Safari, tap Share, then <i>Add to Home Screen</i>.</li><li><b>Android:</b> open it in Chrome, tap the menu, then <i>Install app</i> or <i>Add to Home screen</i>.</li><li>Open Pocket from the new icon and allow notifications when asked.</li></ol>
-<h2>Set up your account</h2><ol class="steps2"><li>Turn on two-step sign-in in Profile. It's required before you open a real-money account.</li><li>Add a short bio and choose who sees your trades (Settings, Privacy).</li><li>Make a first trade, follow an investor, or join a group. The Getting started list on Home tracks your progress.</li></ol>
-<h2>Practice money</h2><p>Every member has a practice account with simulated money. Use it to learn, test ideas, copy investors without risk, and join leagues. Practice balances have no cash value.</p>'''),
- ('accounts', 'Your brokerage accounts', 'Open or connect an Alpaca account, link other brokerages, and move money.', '''
-<h2>Open or connect an account at Alpaca</h2><p>Real-money accounts are held at Alpaca Securities LLC, member FINRA/SIPC, in your name. Pocket never holds your money.</p>
+<h2>Set up your account</h2><ol class="steps2"><li>Turn on two-step sign-in in Profile. It's required before you open your account.</li><li>Add a short bio and choose who sees your trades (Settings, Privacy).</li><li>Make a first trade, follow an investor, or join a group. The Getting started list on Home tracks your progress.</li></ol>
+<h2>Pocket Practice</h2><p>Pocket Practice, at <a href="https://app.pocketinvesting.com">app.pocketinvesting.com</a>, uses practice money so you can learn, test ideas, copy investors and join leagues with nothing at risk. It has its own sign-in, separate from your account, and practice balances have no cash value.</p>'''),
+ ('accounts', 'Your brokerage accounts', 'Open or connect an account with one of our brokerage partners, link other brokerages, and move money.', '''
+<h2>Open or connect an account with a brokerage partner</h2><p>Your account is held by our brokerage partner, today Alpaca Securities LLC, member FINRA/SIPC, in your name. Pocket never holds your money.</p>
 <ol class="steps2"><li>Go to Portfolio and choose <i>Open your account</i>, or <i>Connect</i> if you already have an Alpaca account.</li><li>Answer the account questions and agree to Alpaca's agreements. Approval usually takes minutes, sometimes a business day.</li><li>Link a bank and add money. Deposits and withdrawals need a fresh two-step code.</li></ol>
 <h2>Link accounts at other brokerages</h2><p>See your other brokerage accounts in one place. You sign in with your broker on their own secure page through our connection partner, so Pocket never sees your brokerage password.</p>
 <ol class="steps2"><li>Portfolio, <i>Link a brokerage</i>.</li><li>Pick your brokerage and sign in there.</li><li>Back in Pocket, your balances and holdings appear under Your accounts. Use <i>Refresh</i> any time; <i>Disconnect</i> removes the link.</li></ol>
 <p>Linked accounts are visible only to you. With Pro, you can trade in a linked account where the brokerage allows it. For money, statements and taxes on a linked account, contact that brokerage.</p>
-<h2>Statements and tax documents</h2><p>Monthly statements and tax documents for your Pocket account are in Portfolio, under Brokerage statements and tax documents.</p>'''),
+<h2>Statements and tax documents</h2><p>Monthly statements and tax documents for your account are in Portfolio, under Brokerage statements and tax documents.</p>'''),
  ('trading', 'Trading', 'Buy and sell, order types, alerts, and the portfolio check.', '''
 <h2>Place an order</h2><ol class="steps2"><li>Open a stock or ETF and tap <i>Buy</i> or <i>Sell</i>.</li><li>Choose dollars or shares, and a market or limit order. Fractional shares are available by dollar amount for many stocks.</li><li>Pick the account if you have more than one, review, and confirm.</li></ol>
 <p>Market orders fill at the next available price, which can differ from the price you saw. Extended-hours orders carry extra risk; see <a href="/site/disclosures.html">Disclosures</a>.</p>
@@ -121,7 +121,7 @@ HELP_TOPICS = [
 <h2>Read a track record</h2><p>Every record shows its time period. You'll see the change since the investor started (or the past 3 months on Free), their worst drop, yearly swings, typical holding time and how often they trade. Practice-money results are labeled. Past results don't predict future returns.</p>
 <h2>Start copying</h2><ol class="steps2"><li>Open the investor's profile and tap <i>Copy trades</i>.</li><li>Pick the account and your copy controls: a cap per buy, a size (for example half), stocks or sectors to skip.</li><li>When they trade, you get a request sized to your account.</li></ol>
 <h2>Approve a request</h2><p>Each request shows the trade, the size for your account and how long it stays open. Choose <i>Approve</i>, <i>Half size</i> or <i>Decline</i>. If you don't answer in time, it expires and nothing happens. Your copy fills at the price when you approve, which can differ from the leader's.</p>
-<p>Copying with practice money is free. Copying with real money is part of Pro.</p>
+<p>Copying in Pocket Practice is free. Copying in your account is part of Pro.</p>
 <h2>Copy a portfolio</h2><p>To catch up with someone's current holdings, use <i>Copy their portfolio</i> and choose an amount. Pocket shows the orders before you confirm.</p>
 <h2>"What if I'd copied them"</h2><p>Pro members see a hypothetical on investor profiles: what an amount would have done copying them over a period, next to the S&amp;P 500. It assumes every trade was copied in proportion and is never shown in ads.</p>'''),
  ('groups', 'Groups', 'Join a group, vote, and get the Lead Trader\'s trades.', '''
@@ -131,7 +131,7 @@ HELP_TOPICS = [
 <h2>Channels, ideas and meetings</h2><p>Groups can have topic channels, a shared watchlist and stock studies, and meetings with an agenda and minutes. Running a group? See the <a href="/site/help/clubs.html">Club officer handbook</a>.</p>
 <h2>Leagues and challenges</h2><p>Leagues are practice-money competitions among friends. Groups can challenge other groups. Both use practice money only, with no prizes.</p>'''),
  ('pro-tools', 'Pro tools', 'Money tools, gains and taxes, auto-invest and household.', '''
-<h2>Money tools</h2><p>Portfolio, Tools, <i>Money tools</i> brings your Pocket account and linked brokerages together: value, gains, uninvested cash and the rate each brokerage pays on it, sectors and top holdings. The Dividend income tab estimates yearly income and shows a 12-month calendar.</p>
+<h2>Money tools</h2><p>Portfolio, Tools, <i>Money tools</i> brings your account and linked brokerages together: value, gains, uninvested cash and the rate each brokerage pays on it, sectors and top holdings. The Dividend income tab estimates yearly income and shows a 12-month calendar.</p>
 <h2>Gains and taxes</h2><p>The Gains and taxes tab lists realized gains by year (short and long term), your open tax lots with days until long-term, possible wash sales across your brokerages, and a CSV for your tax preparer. It's information for you and your preparer, not a tax form. Order screens warn you when a buy would follow a recent loss sale of the same stock.</p>
 <h2>Auto-invest</h2><ol class="steps2"><li>Portfolio, Tools, <i>Auto-invest</i>, then <i>New plan</i>.</li><li>Choose a scheduled buy (one stock or fund, an amount and how often) or a target mix (stocks and funds with target percentages; the rest stays in cash).</li><li>For a target mix, choose how far a holding can drift and whether Pocket shows you the orders to approve or places them for you.</li></ol>
 <p>Orders are market orders, placed during market hours. A buy is skipped if the account doesn't have the cash. Holdings that aren't in your mix are left alone. Selling to rebalance can create taxable gains. Pause or delete a plan any time.</p>

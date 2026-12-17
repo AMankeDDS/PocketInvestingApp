@@ -19,7 +19,7 @@ def eff(title):
     return f'<h1>{title}</h1><p class="lead">Effective {EFFECTIVE}</p>'
 
 TERMS = eff('Terms of Service') + f'''
-<p>These terms are an agreement between you and Pocket Investing, Inc. ("Pocket", "we", "us"), a Delaware corporation. They cover pocketinvesting.com, app.pocketinvesting.com, my.pocketinvesting.com, demo.pocketinvesting.com and the Pocket Investing apps (together, "Pocket"). By creating an account or using Pocket, you agree to these terms, the <a href="/site/privacy.html">Privacy Policy</a>, the <a href="/site/guidelines.html">Community guidelines</a>, the <a href="/site/disclosures.html">Disclosures</a>, and, if they apply to you, the <a href="/site/subscription-terms.html">Subscription terms</a> and <a href="/site/referral-terms.html">Referral program terms</a>. Please read them. Some sections apply only to real-money accounts, and they say so.</p>
+<p>These terms are an agreement between you and Pocket Investing, Inc. ("Pocket", "we", "us"), a Delaware corporation. They cover pocketinvesting.com, app.pocketinvesting.com (Pocket Practice), my.pocketinvesting.com, demo.pocketinvesting.com and the Pocket Investing apps (together, "Pocket"). By creating an account or using Pocket, you agree to these terms, the <a href="/site/privacy.html">Privacy Policy</a>, the <a href="/site/guidelines.html">Community guidelines</a>, the <a href="/site/disclosures.html">Disclosures</a>, and, if they apply to you, the <a href="/site/subscription-terms.html">Subscription terms</a> and <a href="/site/referral-terms.html">Referral program terms</a>. Please read them. Some sections apply only to brokerage accounts or only to Pocket Practice, and they say so.</p>
 
 <h2>What Pocket is, and what it isn't</h2>
 <p>Pocket is a social investing app. You can follow other investors, see their trades, discuss ideas, form groups and investment clubs, and practice with simulated money. On my.pocketinvesting.com you can also connect your own brokerage account and place trades in it.</p>
@@ -27,20 +27,20 @@ TERMS = eff('Terms of Service') + f'''
 
 <h2>Who can use Pocket</h2>
 <ul><li>You must be at least 18 years old. By creating an account, you confirm you are.</li>
-<li>Pocket is offered in the United States only. Real-money features require you to be a U.S. resident with a U.S. brokerage account.</li>
+<li>Pocket is offered in the United States only. A brokerage account requires you to be a U.S. resident.</li>
 <li>One personal account per person. Don't create an account for someone else, share your account, or use another person's account.</li>
 <li>Give us accurate information and keep it up to date, including your email address.</li>
 <li>You can't use Pocket if you're barred from doing so under U.S. law, or if we've closed your account before.</li></ul>
 
 <h2>Your account and its security</h2>
 <ul><li>You need a confirmed email address. We use it to confirm it's you, reset your password, and send security alerts and account notices. Security emails can't be turned off while you have an account.</li>
-<li>Keep your password and two-step sign-in codes private. Real-money accounts must use two-step sign-in.</li>
+<li>Keep your password and two-step sign-in codes private. Brokerage accounts must use two-step sign-in.</li>
 <li>You're responsible for activity in your account. Tell us right away at {SUPPORT} if you think someone else has used it.</li>
 <li>We may ask you to confirm your identity, sign in again, or enter a fresh code before sensitive actions.</li></ul>
 
 <section class="only-real">
-<h2>Your brokerage account (real-money accounts)</h2>
-<p>Real-money accounts are held by a registered broker-dealer, not by Pocket. Today that is Alpaca Securities LLC ("Alpaca"), member FINRA/SIPC. Your account is in your name and is governed by Alpaca's own customer agreement and disclosures, which you accept with Alpaca. Pocket is not affiliated with Alpaca.</p>
+<h2>Your brokerage account</h2>
+<p>Brokerage accounts are held by our brokerage partners, which are registered broker-dealers, not by Pocket. Today that is Alpaca Securities LLC ("Alpaca"), member FINRA/SIPC. Your account is in your name and is governed by Alpaca's own customer agreement and disclosures, which you accept with Alpaca. Pocket is not affiliated with Alpaca.</p>
 <ul><li><b>Connecting your account.</b> When you connect your Alpaca account to Pocket, you authorize Pocket to access your account information (such as your balances, holdings, orders and account number) and to place transactions in your account at your direction. You approve access on Alpaca's own site; Pocket never sees your Alpaca password.</li>
 <li><b>At your direction.</b> Pocket places an order only when you submit it in Pocket or approve a copy request. Orders are routed to and executed by your broker. Prices can change between the time you submit and the time an order fills, and market orders may fill at a different price than the one shown.</li>
 <li><b>Money stays with your broker.</b> Deposits, withdrawals, bank links, statements, trade confirmations and tax forms are handled by your broker. Pocket can't move money in or out of your account.</li>
@@ -54,7 +54,7 @@ TERMS = eff('Terms of Service') + f'''
 <li><b>No guaranteed results.</b> Your price, timing and result can differ from the leader's. A leader may trade before you, sell while you still hold, or stop trading. A leader's past results, real or practice, don't predict yours.</li>
 <li><b>Leaders.</b> Leaders and group Lead Traders can't see your balance or holdings and aren't your advisers. They aren't paid by their followers through Pocket.</li>
 <li><b>Groups and clubs.</b> Group decisions, votes and rules are made by the group's members, not by Pocket. Owners and Admins are responsible for running their group fairly and within these terms. An Owner or Lead Trader may name a stand-in for up to 90 days; if an Owner or Lead Trader is inactive for 30 days, members may vote to replace them, and Pocket may reassign the role if a vote isn't possible.</li>
-<li><b>Club books.</b> Pooled investment club books in Pocket use practice money only. Pocket doesn't hold or pool real money for groups.</li>
+<li><b>Club books.</b> Pooled investment club books in Pocket use practice money only. Pocket doesn't hold or pool members' money for groups.</li>
 <li><b>Group documents and templates.</b> Files in a group's document vault are uploaded by the group's officers, who are responsible for them. Pocket's club agreement and policy templates are drafts to start from, not legal advice; have a lawyer licensed in your state review them before your club relies on them.</li></ul>
 
 <h2>Auto-invest, predictions and household</h2>
@@ -95,7 +95,7 @@ TERMS = eff('Terms of Service') + f'''
 <p>Pocket is changing quickly, and we may add, change or remove features. We may update these terms. If a change is material, we'll tell you in the app or by email before it takes effect and ask you to accept the updated terms. If you don't agree, you can stop using Pocket and delete your account.</p>
 
 <h2>Ending your account</h2>
-<p>You can delete your account at any time in Settings. We remove your profile, posts and activity, and keep the records the law requires us to keep. Deleting your Pocket account removes Pocket's access to a connected brokerage account; it doesn't close your account at your broker. We may suspend or close your account if you break these terms, if we're required to by law, or to protect members or Pocket. The sections on what Pocket is, your content, Pocket's content, disclaimers, limits on liability, and disputes continue after your account ends, as do the community rules for anything you did before.</p>
+<p>You can delete your account at any time in Settings. We remove your profile, posts and activity, and keep the records the law requires us to keep. Deleting your Pocket login removes Pocket's access to a connected brokerage account; it doesn't close your account at your broker. We may suspend or close your account if you break these terms, if we're required to by law, or to protect members or Pocket. The sections on what Pocket is, your content, Pocket's content, disclaimers, limits on liability, and disputes continue after your account ends, as do the community rules for anything you did before.</p>
 
 <h2>Disclaimers</h2>
 <p>Pocket is provided "as is" and "as available." To the fullest extent the law allows, we disclaim all warranties, express or implied, including warranties of merchantability, fitness for a particular purpose, accuracy and non-infringement. We don't promise that Pocket will be uninterrupted, error-free or secure, that data will be accurate or current, or that any trade, copy or group decision will be profitable.</p>
@@ -136,7 +136,7 @@ PRIVACY = eff('Privacy Policy') + f'''
 <li><b>Invites and referrals:</b> the invite code you used, who invited you, and whether a qualifying referral deposit settled.</li>
 <li><b>Applications:</b> if you apply to be a Founding Leader, your name, email, social handles and the details you give us.</li></ul>
 <section class="only-real">
-<p><b>From your brokerage, when you connect it (real-money accounts)</b></p>
+<p><b>From your brokerage, when you open or connect your account</b></p>
 <ul><li>Your account number, account status, balances, buying power, holdings, and the orders placed through Pocket, plus their status and fills.</li>
 <li>Your account's past buys and sells (up to about two years), so Money tools can show realized gains, tax lots and possible wash sales across your accounts. Only you see them.</li>
 <li>An access token that lets Pocket read your account and place the trades you direct. We store it encrypted and delete it when you disconnect.</li>
@@ -161,10 +161,10 @@ PRIVACY = eff('Privacy Policy') + f'''
 
 <h2>What other members see</h2>
 <ul><li>Your name, username, photo, bio, badges, posts, comments, group memberships and activity in groups you belong to.</li>
-<li>Your practice portfolio returns, if you're on the practice site.</li>
-<li>Your trades, unless you choose otherwise. By default trades are Public: members see the stock and whether you bought or sold, plus the shares and price on the practice site, or the trade's size as a percentage of your portfolio on the real-money site. You can make any trade Followers only or Only me, change what posts show, or change your default in Settings, Privacy.</li>
-<li>Your holdings, as percentages of your portfolio, unless you choose otherwise. They're Public by default, and you can make them Followers only or Only me. On the real-money site they combine your Alpaca account and, if you allow it, your linked brokerage accounts. Members who copy you and members of groups you lead can always see them.</li>
-<li>Never your real-money balance, dollar amounts or share counts.</li>
+<li>Your practice portfolio returns, if you use Pocket Practice.</li>
+<li>Your trades, unless you choose otherwise. By default trades are Public: members see the stock and whether you bought or sold, plus the shares and price in Pocket Practice, or the trade's size as a percentage of your portfolio for your account. You can make any trade Followers only or Only me, change what posts show, or change your default in Settings, Privacy.</li>
+<li>Your holdings, as percentages of your portfolio, unless you choose otherwise. They're Public by default, and you can make them Followers only or Only me. For your account they combine your Alpaca account and, if you allow it, your linked brokerage accounts. Members who copy you and members of groups you lead can always see them.</li>
+<li>Never your account balance, dollar amounts or share counts.</li>
 <li>Not your email, survey answers, credits, activity times, blocks or reports. Reports are anonymous.</li></ul>
 
 <h2>Who we share it with</h2>
@@ -228,7 +228,7 @@ SUBSCRIPTION = eff('Subscription terms') + f'''
 REFERRAL = eff('Referral program terms') + f'''
 <p>These terms apply to Pocket's referral program and are part of the <a href="/site/terms.html">Terms of Service</a>.</p>
 <ul><li><b>Who can take part:</b> members in good standing with a personal invite link.</li>
-<li><b>Qualifying referral:</b> a friend who signs up through your link, connects or opens a real-money brokerage account, and makes a deposit of more than $100 that settles.</li>
+<li><b>Qualifying referral:</b> a friend who signs up through your link, connects or opens a brokerage account, and makes a deposit of more than $100 that settles.</li>
 <li><b>Reward:</b> 3 months of Pro per qualifying referral, up to 4 referrals (12 months). The friend you invite doesn't get a separate reward.</li>
 <li><b>Credits:</b> rewards are Pro credits. They have no cash value, can't be transferred or sold, and apply only to Pocket subscriptions.</li>
 <li><b>Not eligible:</b> referring yourself or another account you control, accounts using the same bank account as yours, and deposits that are returned or reversed.</li>
@@ -243,7 +243,7 @@ DISCLOSURES = eff('Disclosures') + f'''
 <h2>No advice</h2>
 <p>Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Posts, group discussions, member votes, badges and the weekly outlook are member opinions, not recommendations by Pocket.</p>
 <h2>Your brokerage account</h2>
-<p>Real-money accounts are held at Alpaca Securities LLC, member FINRA/SIPC, under Alpaca's own customer agreement and disclosures. Pocket is not affiliated with Alpaca. SIPC protects securities customers of its members up to $500,000 (including $250,000 for claims for cash); SIPC doesn't protect against losses from market changes. Pocket doesn't receive payment for order flow.</p>
+<p>Brokerage accounts are held at our brokerage partner, Alpaca Securities LLC, member FINRA/SIPC, under Alpaca's own customer agreement and disclosures. Pocket is not affiliated with Alpaca. SIPC protects securities customers of its members up to $500,000 (including $250,000 for claims for cash); SIPC doesn't protect against losses from market changes. Pocket doesn't receive payment for order flow.</p>
 <h2>Copying other investors</h2>
 <ul><li>Copying a trade doesn't guarantee the same price or result. Copies are sized to your account and placed only when you approve them, so prices and fills can differ from the leader's.</li>
 <li>A leader may sell a position while you still hold it, may stop trading, or may change how they invest at any time.</li>

@@ -169,7 +169,7 @@ details.q{background:var(--surface);border:1px solid var(--line);border-radius:1
 <li><b>Invites and referrals:</b> the invite code you used, who invited you, and whether a qualifying referral deposit settled.</li>
 <li><b>Applications:</b> if you apply to be a Founding Leader, your name, email, social handles and the details you give us.</li></ul>
 <section class="only-real">
-<p><b>From your brokerage, when you connect it (real-money accounts)</b></p>
+<p><b>From your brokerage, when you open or connect your account</b></p>
 <ul><li>Your account number, account status, balances, buying power, holdings, and the orders placed through Pocket, plus their status and fills.</li>
 <li>Your account's past buys and sells (up to about two years), so Money tools can show realized gains, tax lots and possible wash sales across your accounts. Only you see them.</li>
 <li>An access token that lets Pocket read your account and place the trades you direct. We store it encrypted and delete it when you disconnect.</li>
@@ -194,10 +194,10 @@ details.q{background:var(--surface);border:1px solid var(--line);border-radius:1
 
 <h2>What other members see</h2>
 <ul><li>Your name, username, photo, bio, badges, posts, comments, group memberships and activity in groups you belong to.</li>
-<li>Your practice portfolio returns, if you're on the practice site.</li>
-<li>Your trades, unless you choose otherwise. By default trades are Public: members see the stock and whether you bought or sold, plus the shares and price on the practice site, or the trade's size as a percentage of your portfolio on the real-money site. You can make any trade Followers only or Only me, change what posts show, or change your default in Settings, Privacy.</li>
-<li>Your holdings, as percentages of your portfolio, unless you choose otherwise. They're Public by default, and you can make them Followers only or Only me. On the real-money site they combine your Alpaca account and, if you allow it, your linked brokerage accounts. Members who copy you and members of groups you lead can always see them.</li>
-<li>Never your real-money balance, dollar amounts or share counts.</li>
+<li>Your practice portfolio returns, if you use Pocket Practice.</li>
+<li>Your trades, unless you choose otherwise. By default trades are Public: members see the stock and whether you bought or sold, plus the shares and price in Pocket Practice, or the trade's size as a percentage of your portfolio for your account. You can make any trade Followers only or Only me, change what posts show, or change your default in Settings, Privacy.</li>
+<li>Your holdings, as percentages of your portfolio, unless you choose otherwise. They're Public by default, and you can make them Followers only or Only me. For your account they combine your Alpaca account and, if you allow it, your linked brokerage accounts. Members who copy you and members of groups you lead can always see them.</li>
+<li>Never your account balance, dollar amounts or share counts.</li>
 <li>Not your email, survey answers, credits, activity times, blocks or reports. Reports are anonymous.</li></ul>
 
 <h2>Who we share it with</h2>
@@ -241,7 +241,7 @@ details.q{background:var(--surface);border:1px solid var(--line);border-radius:1
 </main><footer><div class="wrap">
   <div class="row"><a class="brand" href="/"><img src="/icons/icon-192.png" alt="">Pocket Investing</a><span><a href="https://demo.pocketinvesting.com">Try the demo</a> &nbsp; <a href="/#invite">Request early access</a> &nbsp; <a href="https://app.pocketinvesting.com">Sign in</a></span></div>
   <nav class="footlinks" aria-label="Site"><a href="/site/features.html">Features</a> <a href="/site/pricing.html">Pricing</a> <a href="/site/help/">Help</a> <a href="/site/help/clubs.html">Club handbook</a> <a href="/site/faq.html">FAQ</a> <a href="/site/about.html">About</a> <a href="/site/contact.html">Contact</a> <a href="/site/security.html">Security</a> <a href="/site/disclosures.html">Disclosures</a> <a href="/site/guidelines.html">Community guidelines</a> <a href="/status">Status</a> <a href="/site/privacy.html">Privacy</a> <a href="/site/terms.html">Terms</a></nav>
-  <p class="legal">Brokerage services for real-money accounts are provided by Alpaca Securities LLC, member FINRA/SIPC. Real-money accounts are opening to early-access members first; practice accounts use simulated money. Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
+  <p class="legal">Brokerage services are provided by Alpaca Securities LLC, member FINRA/SIPC. Accounts are opening to early-access members first. Pocket Practice uses practice money. Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
   <p class="legal">© 2026 Pocket Investing, Inc.<span data-co-addr></span></p>
 </div></footer>
 <script>fetch('/api/site').then(r => r.ok ? r.json() : {}).then(s => { const a = s.company && s.company.address; if (a){ document.querySelectorAll('[data-co-addr]').forEach(e => { e.textContent = ' · ' + a; }); document.querySelectorAll('[data-co-addr-inline]').forEach(e => { e.textContent = a; }); } }).catch(() => {});</script></body></html>

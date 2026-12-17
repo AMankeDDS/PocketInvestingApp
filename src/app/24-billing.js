@@ -66,7 +66,7 @@ async function proSheet(then, need){
     <div class="list" style="margin:12px 0">${PRO_PERKS.map(([a, b]) => `<div class="row"><div class="grow"><b>${a}</b><div class="small muted">${b}</div></div></div>`).join('')}</div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">${intervalSeg('pro-int', interval)}${yearlySaves('pro') ? `<span class="small muted">Yearly saves ${yearlySaves('pro')}%</span>` : ''}</div>
     <div class="est" style="display:block" id="pro-price">${priceNote()}</div>
-    ${B.test ? '<p class="hint" style="margin:8px 0 0">Test mode: no real money. At checkout, use card 4242 4242 4242 4242 with any future date and any CVC.</p>' : ''}
+    ${B.test ? '<p class="hint" style="margin:8px 0 0">Test mode: no real charges. At checkout, use card 4242 4242 4242 4242 with any future date and any CVC.</p>' : ''}
     <button class="btn ember" id="pro-go" style="width:100%;margin-top:12px">${goLabel()}</button>
     <p class="hint" style="text-align:center;margin-top:10px">${trial ? "No card needed to start. We'll remind you before the trial ends, and it simply ends if you don't add a card." : 'Secure checkout by Stripe.'} ${esc(disclosure('billing'))}</p>`, sh => {
     wireSeg(sh, 'pro-int', k => { interval = k; sh.querySelector('#pro-price').innerHTML = priceNote(); });
@@ -104,7 +104,7 @@ async function groupPlanSheet(gid, opt = {}){
     <div style="margin-bottom:10px">${intervalSeg('gp-int', interval)}</div>
     <div id="gp-tiers" role="radiogroup" aria-label="Group size plan"></div>
     <div class="est" style="display:block;margin-top:12px" id="gp-note"></div>
-    ${B.test ? '<p class="hint" style="margin:8px 0 0">Test mode: no real money. At checkout, use card 4242 4242 4242 4242.</p>' : ''}
+    ${B.test ? '<p class="hint" style="margin:8px 0 0">Test mode: no real charges. At checkout, use card 4242 4242 4242 4242.</p>' : ''}
     <button class="btn ember" id="gp-go" style="width:100%;margin-top:12px">${trial ? `Start ${B.trialDays}-day free trial` : 'Continue to payment'}</button>
     <p class="hint" style="text-align:center;margin-top:10px">${trial ? 'No card needed to start. ' : ''}You can change the size or cancel any time from the group's Plan tab.${opt.fresh ? ' You can also do this later.' : ''}</p>`, sh => {
     draw(sh); wireSeg(sh, 'gp-int', k => { interval = k; draw(sh); });

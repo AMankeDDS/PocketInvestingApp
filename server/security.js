@@ -54,13 +54,13 @@ function create(d){
       await q('UPDATE users SET fail_count = 0, freeze_until = NULL, locked_at = now() WHERE id = $1', [userId]);
       await q('DELETE FROM sessions WHERE user_id = $1', [userId]);
       logEvent(userId, 'sec:lock');
-      securityEvent(req, userId, 'lock', 'Account locked after repeated wrong passwords or codes', 'Your Pocket account was locked after repeated wrong passwords or codes, and all devices were signed out. Request an unlock from the sign-in screen.');
+      securityEvent(req, userId, 'lock', 'Account locked after repeated wrong passwords or codes', 'Your Pocket login was locked after repeated wrong passwords or codes, and all devices were signed out. Request an unlock from the sign-in screen.');
       return reply(423, { error: LOCKED_MSG, locked: true });
     }
     const until = new Date(Date.now() + FREEZE_MIN * 60000);
     await q('UPDATE users SET fail_count = 0, freeze_until = $2, last_freeze_at = now() WHERE id = $1', [userId, until]);
     logEvent(userId, 'sec:freeze');
-    securityEvent(req, userId, 'freeze', `Sign-in paused for ${FREEZE_MIN} minutes after ${MAX_WRONG} wrong ${noun}`, `Someone entered ${MAX_WRONG} wrong ${noun} for your Pocket account. Sign-in is paused for ${FREEZE_MIN} minutes. If this wasn't you, change your password.`);
+    securityEvent(req, userId, 'freeze', `Sign-in paused for ${FREEZE_MIN} minutes after ${MAX_WRONG} wrong ${noun}`, `Someone entered ${MAX_WRONG} wrong ${noun} for your Pocket login. Sign-in is paused for ${FREEZE_MIN} minutes. If this wasn't you, change your password.`);
     return reply(429, { error: frozenMsg(until), frozen: true });
   }
   /* A successful sign-in clears the count and the earlier pause. */

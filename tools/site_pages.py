@@ -10,7 +10,7 @@ FOOT_LINKS = [('Features', '/site/features.html'), ('Pricing', '/site/pricing.ht
 FOOTER = '''<footer><div class="wrap">
   <div class="row"><a class="brand" href="/"><img src="/icons/icon-192.png" alt="">Pocket Investing</a><span><a href="https://demo.pocketinvesting.com">Try the demo</a> &nbsp; <a href="/#invite">Request early access</a> &nbsp; <a href="https://app.pocketinvesting.com">Sign in</a></span></div>
   <nav class="footlinks" aria-label="Site">''' + ' '.join(f'<a href="{h}">{l}</a>' for l, h in FOOT_LINKS) + '''</nav>
-  <p class="legal">Brokerage services for real-money accounts are provided by Alpaca Securities LLC, member FINRA/SIPC. Real-money accounts are opening to early-access members first; practice accounts use simulated money. Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
+  <p class="legal">Brokerage services are provided by Alpaca Securities LLC, member FINRA/SIPC. Accounts are opening to early-access members first. Pocket Practice uses practice money. Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
   <p class="legal">© 2026 Pocket Investing, Inc.<span data-co-addr></span></p>
 </div></footer>
 <script>fetch('/api/site').then(r => r.ok ? r.json() : {}).then(s => { const a = s.company && s.company.address; if (a){ document.querySelectorAll('[data-co-addr]').forEach(e => { e.textContent = ' · ' + a; }); document.querySelectorAll('[data-co-addr-inline]').forEach(e => { e.textContent = a; }); } }).catch(() => {});</script>'''
@@ -36,19 +36,19 @@ def page(slug, title, desc, body, draft=False, folder=''):
     d = os.path.join(SITE, folder); os.makedirs(d, exist_ok=True); open(os.path.join(d, slug + '.html'), 'w').write(html)
 P = 'Pending legal review'
 PAGES = {}
-PAGES['pricing'] = ('Pricing', 'Free, Pro and Group Pro plans on Pocket Investing.', '''<h1>Pricing</h1><p class="lead">Free to start. Upgrade for tools across your accounts, real-money copying, or to run a group.</p>
+PAGES['pricing'] = ('Pricing', 'Free, Pro and Group Pro plans on Pocket Investing.', '''<h1>Pricing</h1><p class="lead">Free to start. Upgrade for tools across your accounts, copying investors in your account, or to run a group.</p>
 <div class="card"><b>Founding member offer.</b> Members who join during early access get 50% off their first year of Pro or Group Pro.</div>
 <table class="tbl"><thead><tr><th></th><th>Free</th><th>Pro</th><th>Group Pro</th></tr></thead><tbody>
 <tr><td>Price</td><td>$0</td><td>$9.99 a month, or $99 a year</td><td>Per group, by size: $19.99 a month (up to 10 members), $39.99 (up to 50) or $79.99 (no limit)</td></tr>
 <tr><td>Free trial</td><td></td><td>14 days, no card needed</td><td>14 days, no card needed</td></tr>
-<tr><td>Practice trading</td><td>✓</td><td>✓</td><td>✓</td></tr>
-<tr><td>Open or connect a brokerage account and trade it from Pocket</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>Practice trading in Pocket Practice</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>Open or connect an account with one of our brokerage partners and trade it from Pocket</td><td>✓</td><td>✓</td><td>✓</td></tr>
 <tr><td>Link your other brokerage accounts and see them in one place</td><td>✓</td><td>✓</td><td>✓</td></tr>
 <tr><td>Trade in your linked accounts at other brokerages</td><td></td><td>✓</td><td>✓</td></tr>
 <tr><td>Follow investors, watchlists, alerts, posting</td><td>✓</td><td>✓</td><td>✓</td></tr>
 <tr><td>Observe groups</td><td>✓</td><td>✓</td><td>✓</td></tr>
-<tr><td>Copy investors with practice money</td><td>✓</td><td>✓</td><td>✓</td></tr>
-<tr><td>Copy investors with real money, with your approval on every trade</td><td></td><td>✓</td><td>✓</td></tr>
+<tr><td>Copy investors in Pocket Practice</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>Copy investors in your account, with your approval on every trade</td><td></td><td>✓</td><td>✓</td></tr>
 <tr><td>Investor track records: past 3 months</td><td>✓</td><td>✓</td><td>✓</td></tr>
 <tr><td>Full track records, win rates and side-by-side compare</td><td></td><td>✓</td><td>✓</td></tr>
 <tr><td>Money tools: all accounts together, idle cash, dividend income, tax lots, realized gains report, wash-sale warnings</td><td></td><td>✓</td><td>✓</td></tr>
@@ -67,10 +67,11 @@ PAGES['pricing'] = ('Pricing', 'Free, Pro and Group Pro plans on Pocket Investin
 <h2>Good to know</h2><ul><li>If a subscription ends, you keep everything on the Free plan, including your money, statements, tax documents and club records.</li><li>Cancel any time from Profile. Pro stays on until the end of the period you paid for.</li><li>Group Pro can be split among a group's members.</li><li>You can give Pro as a gift: 3, 6 or 12 months, paid once.</li><li>Prices may change. We'll tell you before a change affects your plan.</li></ul>''')
 PAGES['faq'] = ('FAQ', 'Answers about Pocket Investing: money, copying, groups, plans and security.', f'''<h1>Frequently asked questions</h1>
 <h2>Your money</h2>
-<details class="q"><summary>Who holds my money?</summary><p>Your money and investments are held by Alpaca Securities LLC, a registered broker-dealer and member of FINRA and SIPC, in an account in your name. Pocket doesn't hold customer money.</p></details>
+<details class="q"><summary>Who holds my money?</summary><p>Your money and investments are held by our brokerage partner, Alpaca Securities LLC, a registered broker-dealer and member of FINRA and SIPC, in an account in your name. Pocket doesn't hold customer money.</p></details>
+<details class="q"><summary>What is Pocket Practice?</summary><p>Pocket Practice, at app.pocketinvesting.com, is the practice-money version of Pocket: try trading, copying, groups and leagues with nothing at risk. It's separate from your account, and practice results are always labeled as practice.</p></details>
 <details class="q"><summary>How do deposits and withdrawals work?</summary><p>Your money moves in and out in your brokerage account, the same way it does today. Pocket shows your balance and holdings but can't move money for you.</p></details>
 <details class="q"><summary>What happens to my account if Pocket closes?</summary><p>Your brokerage account is at Alpaca, in your name, so your money and investments stay there. You'd be able to access or transfer them through Alpaca.</p></details>
-<details class="q"><summary>Can I use my existing brokerage account?</summary><p>Yes. Connect an Alpaca account you already have, or link accounts at other brokerages through our connection partner to see them in one place. If you don't have one yet, you can open a free Alpaca account in a few minutes. You sign in with your broker on their own secure page, so Pocket never sees your brokerage password.</p></details>
+<details class="q"><summary>Can I use my existing brokerage account?</summary><p>Yes. Connect an account you already have with one of our brokerage partners, or link accounts at other brokerages to see them in one place. If you don't have one yet, you can open an account with one of our brokerage partners in a few minutes. You sign in with your broker on their own secure page, so Pocket never sees your brokerage password.</p></details>
 <h2>Copying and approvals</h2>
 <details class="q"><summary>Does anything trade without my OK?</summary><p>No. When someone you copy trades, or your group decides on a trade, you get a request, and nothing happens in your account until you approve it. If you set up auto-invest, Pocket places only the orders you chose, and you can pause it any time.</p></details>
 <details class="q"><summary>How big is a copied trade?</summary><p>Copies are sized to your account, in proportion to the leader's trade. You can approve the full size, half, or decline.</p></details>
@@ -80,12 +81,12 @@ PAGES['faq'] = ('FAQ', 'Answers about Pocket Investing: money, copying, groups, 
 <details class="q"><summary>What does Pocket cost?</summary><p>Trading in your own account is free. Pro and Group Pro are optional paid plans; see <a href="/site/pricing.html">Pricing</a>.</p></details>
 <details class="q"><summary>How does Pocket Investing make money?</summary><p>Trading on your own is free. We earn money from Pro and Group Pro subscriptions and from our brokerage partnerships. If you open an account through a partner brokerage link in the app, that partner may pay Pocket. We don't charge commissions on your own trades.</p></details>
 <h2>Security</h2>
-<details class="q"><summary>How is my account protected?</summary><p>Two-step sign-in (required for real money), approval on every copied trade, fresh codes for withdrawals and bank changes, and alerts for sign-ins and security changes. See <a href="/site/security.html">Security</a>.</p></details>
-<details class="q"><summary>How is Pocket regulated? <span class="pending">{P}</span></summary><p>This answer is being reviewed with our lawyers and will be published before real-money accounts open.</p></details>
+<details class="q"><summary>How is my account protected?</summary><p>Two-step sign-in (required for your account), approval on every copied trade, fresh codes for withdrawals and bank changes, and alerts for sign-ins and security changes. See <a href="/site/security.html">Security</a>.</p></details>
+<details class="q"><summary>How is Pocket regulated? <span class="pending">{P}</span></summary><p>This answer is being reviewed with our lawyers and will be published before accounts open.</p></details>
 <h2>The app</h2>
 <details class="q"><summary>Is there an app?</summary><p>Pocket works in your phone's browser today. Add it to your Home Screen and it opens full screen, with notifications for approvals and alerts. iPhone and Android apps are coming soon.</p></details>
 <h2>Your account</h2>
-<details class="q"><summary>How do I delete my account?</summary><p>In Profile, choose Delete account. If you have a real-money account, sell your holdings and withdraw your balance first. Records the law requires us or our brokerage partner to keep are kept; your profile, posts and activity are removed.</p></details>''')
+<details class="q"><summary>How do I delete my account?</summary><p>In Profile, choose Delete account. If you have an account with one of our brokerage partners, sell your holdings and withdraw your balance first. Records the law requires us or our brokerage partner to keep are kept; your profile, posts and activity are removed.</p></details>''')
 PAGES['about'] = ('About', 'What Pocket Investing is and why it exists.', '''<h1>About Pocket</h1><p class="lead">Investing is more fun, and often wiser, with other people. Pocket makes that easy without giving up control.</p>
 <h2>What Pocket is</h2><p>Pocket is a social investing app. You can invest on your own, follow investors you trust and copy their trades with your approval, or invest together with friends, family or an investment club that votes on what to buy.</p>
 <h2>What we believe</h2><ul><li><b>Your money, your call.</b> You choose who to follow and how copying works. Today, every copied trade waits for your approval.</li><li><b>Groups need structure.</b> Clear roles, voting rules and shared records keep groups fair.</li><li><b>Honesty about risk.</b> No hype, no promises, and sample data is always labeled.</li></ul>
@@ -99,10 +100,10 @@ PAGES['contact'] = ('Contact', 'How to reach Pocket Investing.', '''<h1>Contact 
 <h2>Mailing address</h2><p>Pocket Investing, Inc., a Delaware corporation based in Connecticut.<br><span data-co-addr-inline></span></p>''')
 PAGES['security'] = ('Security', 'How Pocket Investing protects your account.', '''<h1>Security</h1><p class="lead">How we protect your account, and what you can do.</p>
 <div class="card"><b>Approval on every copied trade.</b> Nothing trades in your account without your OK.</div>
-<div class="card"><b>Two-step sign-in.</b> Use an authenticator app for a code at sign-in. It's required for real-money accounts and Pocket admins, and you get backup codes in case you lose your phone.</div>
+<div class="card"><b>Two-step sign-in.</b> Use an authenticator app for a code at sign-in. It's required for your account and for Pocket admins, and you get backup codes in case you lose your phone.</div>
 <div class="card"><b>Extra checks for money.</b> Withdrawals and bank changes need a fresh code. If two-step sign-in is ever reset, money moves are paused for 48 hours.</div>
 <div class="card"><b>Alerts and an activity log.</b> You're told about new sign-ins, password and two-step changes, and lockouts, and you can review recent security events in Profile.</div>
-<div class="card"><b>Brokerage custody.</b> For real-money accounts, your money and investments are held by Alpaca Securities LLC, member FINRA/SIPC, in your name. Pocket doesn't hold customer money.</div>
+<div class="card"><b>Brokerage custody.</b> Your money and investments are held by our brokerage partner, Alpaca Securities LLC, member FINRA/SIPC, in your name. Pocket doesn't hold customer money.</div>
 <div class="card"><b>Encryption.</b> Connections to Pocket are encrypted, and sensitive settings like two-step secrets are stored encrypted.</div>
 <h2>What you can do</h2><ul><li>Use a unique password and turn on two-step sign-in.</li><li>Save your backup codes somewhere safe.</li><li>Pocket will never ask for your password or codes by email, text or phone.</li></ul>''')
 PAGES['disclosures'] = ('Disclosures', 'Important disclosures about investing with Pocket.', legal.DISCLOSURES)

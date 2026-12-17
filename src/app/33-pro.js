@@ -26,7 +26,7 @@ function vMoney(tab){
   if (!A) return head + '<div class="loading" style="min-height:30vh">Adding up your accounts…</div>';
   if (A.error) return head + `<div class="panel empty">${esc(A.error)}</div>`;
   if (A.locked) return head + `<div class="est"><span>All your accounts</span><b class="num">${usd(A.total)}</b></div>` + lockedPanel(tab === 'income' ? 'Dividend income with Pro' : 'See everything together with Pro', tab === 'income' ? 'Estimated yearly income from your holdings and a 12-month payment calendar.' : 'Sectors, top holdings and gains across every account, plus idle cash and what each brokerage pays on it.', 'money');
-  if (!A.accounts.length) return head + `<div class="panel empty">${real ? 'Open your Alpaca account or link a brokerage to see it here.' : 'Make a practice trade to see it here.'}</div>`;
+  if (!A.accounts.length) return head + `<div class="panel empty">${real ? 'Open or connect an account with one of our brokerage partners to see it here.' : 'Make a practice trade to see it here.'}</div>`;
   if (tab === 'income'){
     const I = A.income, max = Math.max(1, ...I.months.map(m => m.amount));
     return head + `<div class="panel" style="padding:18px 20px"><div class="kv"><div><span>Estimated per year</span><b class="num">${usd(I.yearly)}</b></div><div><span>About per month</span><b class="num">${usd(I.monthlyAvg)}</b></div><div><span>Yield on what you hold</span><b class="num">${A.total ? (I.yearly / A.total * 100).toFixed(2) + '%' : '—'}</b></div></div>
@@ -161,10 +161,10 @@ function journalReviewSheet(id){
 const myStrategies = () => Store.all('portfolios').filter(p => p.kind === 'extra' && p.owner === Store.myPid).sort((a, b) => a.createdTs - b.createdTs);
 function vStrategies(){
   if (!Store.signedIn) return vProfile(null);
-  if (Store.site.realMoney) return `<div class="panel empty" style="margin-top:24px">Extra practice portfolios live on the practice site, <a href="https://pocketinvesting.com/#/strategies">pocketinvesting.com</a>.</div>`;
+  if (Store.site.realMoney) return `<div class="panel empty" style="margin-top:24px">Extra practice portfolios live in Pocket Practice, <a href="https://app.pocketinvesting.com/#/strategies">app.pocketinvesting.com</a>.</div>`;
   const L = myStrategies(), main = Store.get('portfolios', Store.myPid), r = pf => pf ? Store.portfolioValue(pf) / (pf.startValue || 100000) - 1 : 0;
   return `<div class="pagehead"><div>${backLink('#/portfolio', 'Portfolio')}<h1 style="margin-top:6px">Practice strategies${earlyTag('strategies')}</h1><p class="muted">Extra practice portfolios to test ideas side by side: a dividend plan, a tech bet, an index-only control. Only you see them.</p></div>${Store.canWrite && Store.isPro() && feat('strategies') && L.length < 5 ? '<button class="btn" data-act="xpnew">New strategy</button>' : ''}</div>
-    ${!Store.isPro() ? lockedPanel('Practice strategies with Pro', 'Up to 5 extra practice portfolios, each with its own cash, to compare approaches before you use real money.', 'strategies') : `
+    ${!Store.isPro() ? lockedPanel('Practice strategies with Pro', 'Up to 5 extra practice portfolios, each with its own cash, to compare approaches before you use your account.', 'strategies') : `
     <div class="list"><a class="row" href="#/portfolio"><div class="grow"><b>Main practice portfolio</b><div class="small muted">${main ? Object.keys(main.positions || {}).length : 0} holdings</div></div><div style="text-align:right"><b class="num">${main ? usd(Store.portfolioValue(main)) : '—'}</b><div class="small num ${sgn(r(main))}">${pct(r(main))}</div></div></a>
     ${L.map(p => `<a class="row" href="#/strategy/${esc(p.id)}"><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${Object.keys(p.positions || {}).length} holdings · started ${new Date(p.createdTs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div></div><div style="text-align:right"><b class="num">${usd(Store.portfolioValue(p))}</b><div class="small num ${sgn(r(p))}">${pct(r(p))}</div></div></a>`).join('')}</div>
     ${L.length ? '' : '<p class="hint">No strategies yet. Start one with its own practice cash.</p>'}`}

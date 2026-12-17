@@ -36,5 +36,6 @@ function logView(){ const n = route().name; if (!/^[a-z]+$/.test(n) || ui.tour !
 
 /* Brokerage wording: the test site says "test" plainly; the live site needs no label at all. */
 function isTestBroker(){ return !!(Store.site.realMoney && Store.site.alpacaEnv === 'sandbox'); }
-function acctName(lower){ const s = isTestBroker() ? 'Your test account' : 'Your account'; return lower ? s.toLowerCase() : s; }
+/* #218: the member's own account is named by its brokerage, like linked accounts ("Alpaca ••9001"). */
+function acctName(){ const A = ui.real && ui.real.account; const s = A ? 'Alpaca' + (A.accountNumber ? ' ••' + String(A.accountNumber).slice(-4) : '') : 'Your account'; return isTestBroker() ? s + ' (test)' : s; }
 const TEST_NOTE = 'Test environment: balances and trades are simulated. No money moves.';

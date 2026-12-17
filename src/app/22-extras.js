@@ -289,7 +289,7 @@ document.addEventListener('keydown', e => {
 
 /* Item 120: an invite code ready to send in one or two taps. */
 function inviteLink(code){ return location.origin + '/#/signup/' + encodeURIComponent(code); }
-function inviteMessage(code){ return `You're invited to Pocket Investing${Store.site.realMoney ? '' : ' (beta, practice money)'}. Create your account here: ${inviteLink(code)}\nInvite code: ${code}`; }
+function inviteMessage(code){ return `You're invited to ${Store.site.realMoney ? 'Pocket Investing' : 'Pocket Practice, the practice-money beta of Pocket Investing'}. Create your account here: ${inviteLink(code)}\nInvite code: ${code}`; }
 async function shareInvite(code){
   const text = inviteMessage(code);
   if (navigator.share){ try { await navigator.share({ title: 'Pocket Investing invite', text }); return; } catch(e){ if (e && e.name === 'AbortError') return; } }

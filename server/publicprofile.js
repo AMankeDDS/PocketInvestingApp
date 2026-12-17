@@ -60,7 +60,7 @@ function mount(app, { q, verifiedFor, holdingsCompute }){
       }
       /* public trades */
       const posts = (await q(`SELECT data FROM doc_posts WHERE data->>'pid' = $1 AND data ? 'trade' AND (data->>'groupId') IS NULL AND coalesce(data->>'audience', 'public') = 'public' ORDER BY (data->>'ts')::bigint DESC LIMIT 6`, [pid])).rows.map(r => r.data);
-      if (posts.length) sections += `<div class="card"><h2>Recent trades</h2>${posts.map(x => { const t = x.trade; return `<div class="row"><span><b>${t.side === 'sell' ? 'Sold' : 'Bought'}</b> ${esc(t.sym)}${t.real ? ' <span class="tag">real money</span>' : ''}</span><span class="muted small">${t.shares ? `${+Number(t.shares).toFixed(3)} @ $${Number(t.price).toFixed(2)}` : t.pct ? t.pct + '% of portfolio' : ''} · ${new Date(Number(x.ts)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></div>`; }).join('')}</div>`;
+      if (posts.length) sections += `<div class="card"><h2>Recent trades</h2>${posts.map(x => { const t = x.trade; return `<div class="row"><span><b>${t.side === 'sell' ? 'Sold' : 'Bought'}</b> ${esc(t.sym)}</span><span class="muted small">${t.shares ? `${+Number(t.shares).toFixed(3)} @ $${Number(t.price).toFixed(2)}` : t.pct ? t.pct + '% of portfolio' : ''} · ${new Date(Number(x.ts)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></div>`; }).join('')}</div>`;
       /* open groups */
       const gs = (await q(`SELECT g.id, g.data FROM doc_memberships m JOIN doc_groups g ON g.id = m.data->>'gid' WHERE m.data->>'pid' = $1 AND m.data->>'role' <> 'observer'`, [pid])).rows
         .filter(r => !((r.data.rules || {}).hidden) && ((r.data.rules || {}).joinMode || 'open') !== 'invite' && r.data.membership !== 'invite');

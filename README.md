@@ -342,3 +342,21 @@ Already in place before this batch: club tools (#175: units, dues, money officer
 - **Early-access form** now asks what people want to start with (a real-money account, linking a brokerage, or practice money). Saved as `wants` on the waitlist and shown in Beta admin's waitlist list.
 - **Features page (`/site/features.html`)**, **help guide (`/site/help/`, searchable, 10 topics)** and **club officer handbook (`/site/help/clubs.html`)**. Source: `tools/guide.py`, built by `python3 tools/site_pages.py` with the other site pages. The app's Help screen links to both, and the club books setup links to the handbook.
 - Site-wide footer, Pricing and FAQ wording updated to match (no "during the beta" or "coming soon" for real money).
+
+## Wording rules (#218)
+
+Every screen, email, page and document follows this list. New features use these words.
+
+| Term | Use it for | Don't say |
+| --- | --- | --- |
+| account / your account | The member's brokerage account, held by a brokerage partner, in their name | "real-money account", "your Pocket account" |
+| brokerage partner | A broker-dealer that holds accounts. Before a broker is chosen: "one of our brokerage partners". Once chosen, name it: "your account at Alpaca" | "partner" alone (that's the referral cards) |
+| legal name | "Alpaca Securities LLC, member FINRA/SIPC" on account opening, Alpaca Connect, disclosures, statements, Terms and the footer | |
+| linked account | An account at another brokerage connected to view (and trade, where allowed). Always shown with its brokerage name, e.g. "Webull ••2342" | logos without permission |
+| Pocket Practice | The practice-money site (app.pocketinvesting.com), "beta" | "beta" on the real site (say "early access") |
+| practice | Anything simulated with practice money: the Pocket Practice account, leagues, challenges, practice copying, practice records | leaving it unlabeled |
+| sample | The demo's sample people and data | "practice" for the demo |
+| Pocket login | The member's sign-in to Pocket | "your Pocket account" |
+| copy request, group, club, Lead Trader | As in the app | |
+
+Never: "deposit with Pocket", "invest with us", "insured", "safe" or "protected" about money or SIPC, "free trading" without "regulatory and other fees may apply". The Alpaca Connect screen keeps the exact wording Alpaca reviewed.

@@ -5,7 +5,7 @@ function leagueStandings(l){
     return { pid: m.pid, value: v, ret: v / (l.cash || 1) - 1, n: pf ? Object.keys(pf.positions || {}).length : 0 }; }).sort((a, b) => b.ret - a.ret);
 }
 function vLeagues(){
-  if (Store.site.realMoney) return `<div class="panel empty" style="margin-top:24px">Leagues use practice money, so they live on the practice site, <a href="https://pocketinvesting.com/#/leagues">pocketinvesting.com</a>.</div>`;
+  if (Store.site.realMoney) return `<div class="panel empty" style="margin-top:24px">Leagues use practice money, so they live in Pocket Practice, <a href="https://app.pocketinvesting.com/#/leagues">app.pocketinvesting.com</a>.</div>`;
   const mine = Store.all('leagues').filter(l => Store.get('leagueMembers', l.id + '__' + Store.myPid)).sort((a, b) => b.createdTs - a.createdTs);
   return `<div class="pagehead"><div><h1>Leagues${earlyTag('leagues')}</h1><p class="muted">Compete with friends using practice money. Everyone starts with the same cash; best return when the league ends wins bragging rights. No prizes, nothing real at stake.</p></div></div>
     ${Store.signedIn && Store.canWrite ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px"><button class="btn" data-act="lgnew">Start a league</button><button class="btn ghost" data-act="lgjoin">Join with a code</button></div>` : ''}

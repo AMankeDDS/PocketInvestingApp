@@ -43,7 +43,7 @@ const CONNECT_RESULT = {
   viewonly: ['Connected with view-only access', "Pocket can see your account but can't place trades. To trade from Pocket, connect again and allow trading.", 'ember'],
   denied: ['Nothing was connected', "You canceled on Alpaca's page. Connect again whenever you're ready.", ''],
   expired: ['That connection link expired', 'Connection links last 15 minutes. Start again below.', 'ember'],
-  taken: ['That Alpaca account is already connected', 'It is connected to a different Pocket account. Disconnect it there first, then try again.', 'ember'],
+  taken: ['That Alpaca account is already connected', 'It is connected to a different Pocket login. Disconnect it there first, then try again.', 'ember'],
   hasaccount: ['You already have a brokerage account', 'Your account opened through Pocket is already set up, so there is nothing to connect.', ''],
   openorders: ['Finish your open orders first', 'You have open orders on the Alpaca account that is connected now. Wait for them to finish or cancel them, then connect a different account.', 'ember'],
   error: ['Something went wrong', "Alpaca didn't finish the connection. Please try again.", 'ember'],
@@ -85,7 +85,7 @@ function connectFirstSheet(sym){
   const A = ui.real && ui.real.account;
   const why = A && A.status === 'RECONNECT' ? ["Reconnect your Alpaca account", "Pocket lost access to your Alpaca account, so it can't place trades right now. Your money and holdings at Alpaca aren't affected.", 'Reconnect']
     : A && A.connect && !A.connect.tradingOn ? ['Allow trading first', 'Pocket has view-only access to your Alpaca account. Connect again and allow trading to place orders from Pocket.', 'Allow trading']
-    : ['Connect Alpaca to trade', `To buy or sell${sym ? ' ' + esc(sym) : ''} with real money, connect your Alpaca account. It takes about a minute once Alpaca has approved your account.`, connectStep() > 1 ? 'Continue' : 'Connect Alpaca'];
+    : ['Open or connect an account to trade', `To buy or sell${sym ? ' ' + esc(sym) : ''}, open or connect an account with one of our brokerage partners. It takes about a minute once your account is approved.`, connectStep() > 1 ? 'Continue' : 'Get started'];
   openModal(`<header><h2>${why[0]}</h2><button class="x" data-close aria-label="Close">×</button></header><p>${why[1]}</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="#/connect" data-close>${why[2]}</a>${sym ? `<a class="btn ghost" href="#/alerts" data-close>Set a price alert instead</a>` : ''}<button class="btn ghost" data-close>Not now</button></div>`);
 }

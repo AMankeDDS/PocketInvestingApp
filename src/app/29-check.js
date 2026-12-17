@@ -6,7 +6,7 @@ function vCheck(){
   const C = ui.check;
   if (C === 'loading') return head + '<div class="loading" style="min-height:20vh">Checking your portfolio…</div>';
   if (C.error) return head + `<div class="panel empty">${esc(C.error)}</div>`;
-  if (C.empty) return head + `<div class="panel empty">Nothing to check yet. ${Store.site.realMoney ? 'Link a brokerage or open your Alpaca account' : 'Buy something in your practice account'} and come back.</div>`;
+  if (C.empty) return head + `<div class="panel empty">Nothing to check yet. ${Store.site.realMoney ? 'Open or connect an account with one of our brokerage partners' : 'Buy something in your practice account'} and come back.</div>`;
   const p1 = x => (x * 100).toFixed(1) + '%', card = (t, b) => `<section class="block"><header><h2>${t}</h2></header><div class="panel" style="padding:16px 18px">${b}</div></section>`;
   const conc = C.concentration, F = C.fees, D = C.dividends, P = C.performance;
   return head
