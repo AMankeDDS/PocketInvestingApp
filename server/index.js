@@ -22,6 +22,12 @@ const vis = require('./visibility');
 const club = require('./club');
 const Market = require('./market');
 const totp = require('./totp');
+const features = require('./features');
+const records = require('./records');
+const billing = require('./billing');
+const follows = require('./follows');
+const bridge = require('./bridge');
+const famous = require('./famous');
 
 const PORT = process.env.PORT || 3000;
 const ENV_ADMINS = (process.env.ADMIN_USERNAMES || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
@@ -82,11 +88,15 @@ app.use(async (req, res, next) => {
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(require('compression')());
+/* Stripe webhooks are checked against the exact bytes Stripe sent, so this route reads the raw body (items 154, 214). */
+app.post('/api/stripe/webhook', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => billing.webhook(req, res).catch(e => { console.error('stripe webhook', e.message); res.status(500).json({ error: 'Retry later.' }); }));
 const jsonSmall = express.json({ limit: '50kb' }), jsonLarge = express.json({ limit: '8mb' });
-app.use((req, res, next) => (/^\/api\/club\/[^/]+\/(submit|taxdoc)$/.test(req.path) || req.path === '/api/photo' || req.path === '/api/support' ? jsonLarge : jsonSmall)(req, res, next));
+const jsonVault = express.json({ limit: '14mb' });
+app.use((req, res, next) => (req.method === 'POST' && /^\/api\/vault\/[^/]+$/.test(req.path) ? jsonVault : /^\/api\/club\/[^/]+\/(submit|taxdoc)$/.test(req.path) || req.path === '/api/photo' || req.path === '/api/support' ? jsonLarge : jsonSmall)(req, res, next));
 const visitSeen = new Map();
 /* Referral links: pocketinvesting.com/r/CODE */
 app.get('/r/:code', (req, res) => res.redirect(302, '/#/ref/' + String(req.params.code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 16)));
+app.get('/o/:code', (req, res) => res.redirect(302, '/#/observe/' + String(req.params.code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 16)));
 app.get(['/j/:code', '/j/:code/:by'], (req, res) => {
   const code = String(req.params.code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 16), by = String(req.params.by || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 40);
   res.redirect(302, '/#/invite/' + code + (by ? '/' + by : ''));
@@ -146,6 +156,7 @@ const needAdmin = async (req, res) => { const u = await currentUser(req); if (!i
 const logEvent = (userId, name, props) => q('INSERT INTO events (user_id, name, props) VALUES ($1, $2, $3)', [userId || null, String(name).slice(0, 60), props ? JSON.stringify(props) : null]).catch(() => {});
 const sec = security.create({ q, logEvent, securityEvent: (...a) => securityEvent(...a), pool: db.pool });
 const em = emailMod.create({ q }); sec.attachEmail(em);
+const feats = features.create(k => setting(k, null), (k, v) => setSetting(k, v));
 const noticesMod = require('./notices');
 const notices = noticesMod.create({ q, em, secStats: () => sec.stats(), get envAdmins(){ return ENV_ADMINS; } }); push.setMailer((o, c) => notices.fromPush(o, c));
 
@@ -160,11 +171,15 @@ async function sharedForVis(){ const ms = (await q('SELECT data FROM doc_members
 async function visCtx(userId, admin, shared){ shared = shared || await sharedForVis(); return vis.makeCtx({ pid: userId ? 'u_' + userId : null, isAdmin: !!admin }, shared.ms, shared.gs, config.sampleData, shared.bl || []); }
 async function broadcast(changes){
   if (!changes || !changes.length) return;
-  for (const n of changes.filter(c => c.col === '_notify')){ push.send(db.pool, n.pids, n.payload).catch(() => {}); if (n.payload && n.payload.mail) notices.fromNotify(n.pids, n.payload).catch(e => console.error('notice', e.message)); }
+  for (const n of changes.filter(c => c.col === '_notify')){ push.send(db.pool, n.pids, n.payload, (n.payload && n.payload.kind) || 'social').catch(() => {}); if (n.payload && n.payload.mail) notices.fromNotify(n.pids, n.payload).catch(e => console.error('notice', e.message)); }
   changes = changes.filter(c => c.col !== '_notify'); if (!changes.length) return;
+  vis.noteChanges(changes);
   push.fromChanges(db.pool, changes).catch(e => console.error('push', e.message));
+  follows.fromChanges(changes).catch(e => console.error('follows', e.message));
+  bridge.fromChanges(changes).catch(e => console.error('bridge', e.message));
   try {
     const structural = changes.some(c => c.wipe || c.col === 'memberships' || c.col === 'groups' || c.col === 'blocks');
+    if (changes.some(c => c.wipe)) await vis.load(q).catch(() => {});
     const shared = structural || [...wss.clients].some(c => !c.ctx) ? await sharedForVis() : null;
     for (const c of wss.clients){
       if (c.readyState !== 1) continue;
@@ -174,6 +189,8 @@ async function broadcast(changes){
           c.ctx = await visCtx(c.userId, c.isAdmin, shared);
           if (before !== null && before !== JSON.stringify(c.ctx.role)){ c.send(JSON.stringify({ type: 'resync' })); continue; }
         }
+        /* item 186: someone who just joined a league needs the league and the other players' portfolios */
+        if (c.ctx && changes.some(x => x.col === 'leagueMembers' && x.data && x.data.pid === c.ctx.pid)){ c.send(JSON.stringify({ type: 'resync' })); continue; }
         c.send(JSON.stringify({ type: 'changes', changes: await vis.filterChanges(c.ctx, changes, lookupDoc) }));
       } catch (e){}
     }
@@ -295,7 +312,7 @@ app.get('/api/me', wrap(async (req, res) => {
   const needsTerms = u && !u.acting_admin && !u.is_test && ((await q('SELECT terms_version FROM users WHERE id = $1', [u.id])).rows[0].terms_version || '') !== TERMS_VERSION;
   res.json({ needsAdult, legal: needsTerms ? { version: TERMS_VERSION, effective: LEGAL.effective, changes: LEGAL.changes || [] } : null, signedIn: !!u, pid: c.pid, username: u && u.username, name: u && u.display_name, isAdmin: c.isAdmin, inviteOnly: (await setting('inviteOnly', true)) !== false, pushKey: push.publicKey,
     actingAs: u && u.acting_admin ? { admin: ((await q('SELECT display_name FROM users WHERE id = $1', [u.acting_admin])).rows[0] || {}).display_name || 'Admin', until: new Date(u.session_expires).getTime() } : null, isTest: !!(u && u.is_test),
-    twofa: !!(tf && tf.totp_enabled), email: tf && !u.acting_admin ? { address: tf.email, verified: !!tf.email_verified_at, pending: tf.email_pending, prefs: tf.email_prefs || {} } : null, adminAccount: isAdminAccount(u), adminNeeds2fa: isAdminAccount(u) && !isAdmin(u), maintenance: await setting('maintenance', null), site: config.publicInfo(), accountNumber: u ? await require('./accounts').personal('u_' + u.id).catch(() => null) : null });
+    twofa: !!(tf && tf.totp_enabled), email: tf && !u.acting_admin ? { address: tf.email, verified: !!tf.email_verified_at, pending: tf.email_pending, prefs: tf.email_prefs || {} } : null, adminAccount: isAdminAccount(u), adminNeeds2fa: isAdminAccount(u) && !isAdmin(u), maintenance: await setting('maintenance', null), site: config.publicInfo(), billing: await billing.publicInfo().catch(() => null), features: feats.all(), disclosures: feats.disclosures(), accountNumber: u ? await require('./accounts').personal('u_' + u.id).catch(() => null) : null });
 }));
 app.post('/api/reset-password', authLimit, wrap(async (req, res) => {
   const username = clean(req.body.username).toLowerCase(), code = clean(req.body.code).toUpperCase();
@@ -347,7 +364,7 @@ app.post('/api/email/verify', authLimit, wrap(async (req, res) => {
   ok(res, { email: t.email });
 }));
 app.post('/api/email/prefs', wrap(async (req, res) => { const u = await needUser(req, res); if (!u) return;
-  const prefs = {}; for (const k of ['recap', 'approvals', 'alerts', 'support', 'votes', 'mentions', 'setup']) if (typeof req.body[k] === 'boolean') prefs[k] = req.body[k];
+  const prefs = {}; for (const k of ['recap', 'approvals', 'alerts', 'support', 'votes', 'mentions', 'setup', 'social', 'product']) if (typeof req.body[k] === 'boolean') prefs[k] = req.body[k];
   await q(`UPDATE users SET email_prefs = email_prefs || $2::jsonb WHERE id = $1`, [u.id, JSON.stringify(prefs)]); ok(res); }));
 /* Forgot password: the same answer whether or not the account exists. */
 app.post('/api/password/forgot', authLimit, wrap(async (req, res) => {
@@ -531,13 +548,14 @@ app.post('/api/admin/market-events', wrap(async (req, res) => {
 }));
 app.get('/api/invite/:code', wrap(async (req, res) => {
   const code = String(req.params.code || '').toUpperCase().slice(0, 16);
-  const r = (await q(`SELECT id, data FROM doc_groups WHERE upper(data->>'inviteCode') = $1`, [code])).rows[0];
-  if (!r || r.data.inviteOff) return ok(res, { group: null });
+  let r = (await q(`SELECT id, data FROM doc_groups WHERE upper(data->>'inviteCode') = $1`, [code])).rows[0], observe = false;
+  if (!r){ r = (await q(`SELECT id, data FROM doc_groups WHERE upper(data->>'observerCode') = $1`, [code])).rows[0]; observe = !!r; if (r && (r.data.observerSeats || {}).on === false) return ok(res, { group: null }); }
+  if (!r || (!observe && r.data.inviteOff)) return ok(res, { group: null });
   const g = Object.assign({ id: r.id }, r.data);
   const members = (await q(`SELECT count(*)::int AS n FROM doc_memberships WHERE data->>'gid' = $1 AND data->>'role' <> 'observer'`, [g.id])).rows[0].n;
   const lead = g.pooled ? null : ((await q('SELECT data FROM doc_portfolios WHERE id = $1', [g.leadPid])).rows[0] || {}).data;
   const value = lead ? (lead.cash || 0) + Object.entries(lead.positions || {}).reduce((a, [s, p]) => a + p.shares * Market.price(s), 0) : null;
-  ok(res, { group: { id: g.id, name: g.name, description: g.description, strategy: g.strategy, category: g.category, createdTs: g.createdTs, rules: g.rules, membership: g.membership, pooled: !!g.pooled, template: g.template, ownerPid: g.ownerPid, leadPid: g.leadPid, inviteCode: g.inviteCode },
+  ok(res, { group: { id: g.id, name: g.name, description: g.description, strategy: g.strategy, category: g.category, createdTs: g.createdTs, rules: g.rules, membership: g.membership, pooled: !!g.pooled, template: g.template, ownerPid: g.ownerPid, leadPid: g.leadPid, inviteCode: observe ? null : g.inviteCode, observerCode: observe ? g.observerCode : null }, observe,
     members, leadReturn: lead ? value / (lead.startValue || 100000) - 1 : null });
 }));
 app.post('/api/action/:name', actionLimit, wrap(async (req, res) => {
@@ -546,7 +564,7 @@ app.post('/api/action/:name', actionLimit, wrap(async (req, res) => {
   const u = await needUser(req, res); if (!u) return;
   const { out, changes } = await db.withTx(tx => fn(tx, ctxFor(u), req.body || {}));
   broadcast(changes); logEvent(u.id, 'action:' + req.params.name);
-  ok(res, { result: out === undefined ? null : out, changes: await vis.filterChanges(await visCtx(u.id, isAdmin(u)), changes.filter(c => c.col !== '_notify'), lookupDoc) });
+  vis.noteChanges(changes); ok(res, { result: out === undefined ? null : out, changes: await vis.filterChanges(await visCtx(u.id, isAdmin(u)), changes.filter(c => c.col !== '_notify'), lookupDoc) });
 }));
 app.get('/api/export/trades.csv', wrap(async (req, res) => {
   const u = await needUser(req, res); if (!u) return;
@@ -712,10 +730,30 @@ app.get('/api/admin/usage', wrap(async (req, res) => {
 app.get('/healthz', (req, res) => res.json({ ok: true, mode: config.mode, version: APP_VERSION }));
 const realDeps = { broadcastRaw: (...a) => broadcastRaw(...a), securityEvent: (...a) => securityEvent(...a), q, wrap, ok, bad, needUser, needAdmin, sendTo, newId: db.newId, getSetting: setting, setSetting,
   isPro: async pid => { const r = await q('SELECT data FROM doc_profiles WHERE id = $1', [pid]); const p = r.rows[0] && r.rows[0].data; return !!p && (p.kind === 'demo' || p.plan === 'pro'); } };
+billing.mount(app, { q, db, pool: db.pool, wrap, ok, bad, needUser: async (req, res) => { const u = await needUser(req, res); return u; }, needAdmin, adminStepUp, getSetting: setting, setSetting, broadcast: (...x) => broadcast(...x), push, em, logic: require('./logic') });
+/* Item 196: feature switches, disclosures and records for this site. */
+/* Item 173: the member opened a group, so the next post there starts a fresh notification count. */
+app.post('/api/push/seen', wrap(async (req, res) => { const u = await currentUser(req); if (u && req.body.gid) push.resetBundle(u.id, 'gchat-' + String(req.body.gid).slice(0, 60)); ok(res); }));
+app.get('/api/admin/guardrails', wrap(async (req, res) => { if (!(await needAdmin(req, res))) return; ok(res, Object.assign(feats.admin(), { records: await records.summary(q) })); }));
+app.post('/api/admin/feature', wrap(async (req, res) => { if (!(await needAdmin(req, res))) return; await feats.setFlag(clean(req.body.key), req.body.on === 'pro' ? 'pro' : req.body.on !== false); broadcastRaw({ type: 'resync' }); ok(res, feats.admin()); }));
+app.post('/api/admin/disclosure', wrap(async (req, res) => { if (!(await needAdmin(req, res))) return; await feats.setText(clean(req.body.key), req.body.text); ok(res, feats.admin()); }));
+app.post('/api/admin/retention', wrap(async (req, res) => { if (!(await needAdmin(req, res))) return; await feats.setRetention(req.body || {}); ok(res, feats.admin()); }));
+require('./tradeposts').use({ db, broadcast: (...x) => broadcast(...x) });
+bridge.mount(app, { q, wrap, ok, bad, needUser, isAdmin: u => isAdmin(u) });
+require('./holdings').mount(app, { q, wrap, ok, bad, currentUser, isAdmin: u => isAdmin(u), realMoney: config.realMoney });
+require('./check').mount(app, { q, wrap, ok, needUser });
+famous.mount(app, { q, wrap, ok, bad, needAdmin, getSetting: setting, setSetting });
+require('./proalerts').mount(app, { q, wrap, ok, bad, needUser, needAdmin, currentUser, push, pool: db.pool, em, getSetting: setting, setSetting });
+require('./money').mount(app, { q, wrap, ok, bad, needUser, needAdmin, getSetting: setting, setSetting });
+require('./grouplink').mount(app, { q });
+require('./publicprofile').mount(app, { q, verifiedFor: require('./holdings').verifiedFor, holdingsCompute: require('./holdings').compute });
 realDeps.sec = sec; realDeps.adminStepUp = adminStepUp; realDeps.currentUser = currentUser; real.mount(app, realDeps);
 sec.mount(app, { wrap, ok, bad, needUser, needAdmin, readCookie, deviceName, setting, setSetting, push, ENV_ADMINS, authLimit });
 notices.mount(app, { wrap, ok, bad, needUser, needAdmin, clean, verifyBot: (t, ip) => sec.verifyBot(t, ip) });
 realDeps.push = push; realDeps.pool = db.pool; realDeps.notices = notices; require('./snaptrade').mount(app, realDeps); require('./realcopy').mount(app, realDeps);
+/* Batch 6: auto-invest, trending, household, partner cards, vault */
+realDeps.db = db; realDeps.broadcast = (...x) => broadcast(...x); realDeps.logic = require('./logic'); realDeps.partnerSignup = uid => require('./batch6').partnerSignup(uid);
+require('./batch6').mount(app, realDeps);
 require('./outlook').mount(app, { q, wrap, ok, bad, needUser, db, broadcast: (...x) => broadcast(...x) });
 require('./community').mount(app, { q, wrap, ok, bad, needUser, needAdmin, push, db, sendTo, notices, broadcastAll: m => { for (const c of wss.clients) try { c.send(JSON.stringify(m)); } catch (e){} }, onContribution: (...a) => (global.__contrib ? global.__contrib(...a) : Promise.resolve()) });
 require('./referrals').mount(app, { q, wrap, ok, bad, needUser, needAdmin, db, broadcast: (...x) => broadcast(...x), push, sendTo });
@@ -724,9 +762,9 @@ require('./photos').mount(app, { q, wrap, ok, bad, needUser, needAdmin, db, broa
 require('./alerts').mount(app, { q, wrap, ok, bad, needUser, sendTo, push, db, notices, getSetting: setting, setSetting, broadcast: (...a) => broadcast(...a), logic: require('./logic') });
 marketdata.mount(app, { q, wrap, ok, bad, needUser, needAdmin, getSetting: setting, setSetting, broadcastMsg: obj => broadcastRaw(obj), push, pool: db.pool });
 metrics.mount(app, { q, wrap, ok, bad, needAdmin, getSetting: setting, setSetting });
-stats.mount(app, { q, wrap, ok, bad, currentUser, isAdmin });
+stats.mount(app, { q, wrap, ok, bad, currentUser, isAdmin, demoSite: !!config.demoSite });
 club.mount(app, { q, wrap, ok, bad, needUser, needAdmin, isAdmin: u => isAdmin(u), push: (pids, payload) => push.send(db.pool, pids, payload).catch(() => 0) });
-require('./statements').mount(app, { realMoney: config.realMoney, q, wrap, ok, bad, needUser, needAdmin, isAdmin: u => isAdmin(u), push: (pids, payload) => push.send(db.pool, pids, payload).catch(() => 0) });
+require('./statements').mount(app, { realMoney: config.realMoney, q, wrap, ok, bad, needUser, needAdmin, isAdmin: u => isAdmin(u), push: (pids, payload) => push.send(db.pool, pids, payload, 'account').catch(() => 0) });
 
 /* ---------- the app ---------- */
 const pub = path.join(__dirname, '..', 'public');
@@ -746,8 +784,8 @@ app.post('/api/waitlist', wrap(async (req, res) => {
   const email = clean(req.body.email).toLowerCase().slice(0, 160), name = clean(req.body.name).slice(0, 80);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return bad(res, 'Enter a valid email address.');
   if (!name) return bad(res, 'Enter your name.');
-  const how = ['own', 'copy', 'group', 'club'].includes(req.body.how) ? req.body.how : null, size = clean(req.body.clubSize).slice(0, 20), note = clean(req.body.note).slice(0, 500);
-  await q(`INSERT INTO waitlist (email, name, how, club_size, note, source) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, how = EXCLUDED.how, club_size = EXCLUDED.club_size, note = EXCLUDED.note`, [email, name, how, size || null, note || null, clean(req.body.source).slice(0, 80) || 'website']);
+  const wants = ['real', 'link', 'practice'].includes(req.body.wants) ? req.body.wants : null, how = ['own', 'copy', 'group', 'club'].includes(req.body.how) ? req.body.how : null, size = clean(req.body.clubSize).slice(0, 20), note = clean(req.body.note).slice(0, 500);
+  await q(`INSERT INTO waitlist (email, name, how, club_size, note, source, wants) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, how = EXCLUDED.how, club_size = EXCLUDED.club_size, note = EXCLUDED.note, wants = coalesce(EXCLUDED.wants, waitlist.wants)`, [email, name, how, size || null, note || null, clean(req.body.source).slice(0, 80) || 'website', wants]);
   /* Item 95: a confirmation, once per address. */
   const first = (await q(`UPDATE waitlist SET confirm_sent_at = now() WHERE email = $1 AND confirm_sent_at IS NULL AND invited_code IS NULL RETURNING id`, [email])).rows.length;
   if (first) await em.sendRaw(null, email, 'invite-request', 'We got your request for the Pocket Investing beta', [`Hi ${name.split(/\s+/)[0] || 'there'},`,
@@ -756,7 +794,7 @@ app.post('/api/waitlist', wrap(async (req, res) => {
   ok(res);
 }));
 app.get('/api/site', (req, res) => res.json(config.publicInfo()));
-app.get('/api/admin/waitlist', wrap(async (req, res) => { if (!(await needAdmin(req, res))) return; ok(res, { requests: (await q('SELECT id, email, name, how, club_size, note, source, created_at, invited_code, invited_at, emailed_at, confirm_sent_at FROM waitlist ORDER BY created_at DESC LIMIT 500')).rows }); }));
+app.get('/api/admin/waitlist', wrap(async (req, res) => { if (!(await needAdmin(req, res))) return; ok(res, { requests: (await q('SELECT id, email, name, how, club_size, note, source, wants, created_at, invited_code, invited_at, emailed_at, confirm_sent_at FROM waitlist ORDER BY created_at DESC LIMIT 500')).rows }); }));
 app.post('/api/admin/waitlist/invited', wrap(async (req, res) => { if (!(await needAdmin(req, res))) return; await q('UPDATE waitlist SET invited_code = $2, invited_at = now() WHERE id = $1', [Number(req.body.id), clean(req.body.code).slice(0, 20)]); ok(res); }));
 app.use(express.static(pub, { setHeaders(res, p){ if (/\.(html|webmanifest)$|sw\.js$/.test(p)) res.set('Cache-Control', 'no-cache'); else if (/[\\/](js|css)[\\/]app\.[0-9a-f]{10}\.(js|css)$/.test(p)) res.set('Cache-Control', 'public, max-age=31536000, immutable'); } }));
 app.get('*', (req, res) => res.sendFile(path.join(pub, 'index.html')));
@@ -767,19 +805,30 @@ app.get('*', (req, res) => res.sendFile(path.join(pub, 'index.html')));
   require('./email'); /* loaded early so a syntax problem shows at startup */
   if (config.mode === 'live' && !config.appSecret) throw new Error('APP_SECRET is not set. The real-money site needs it to encrypt two-step sign-in secrets. Add a long random APP_SECRET in Railway Variables, keep it safe, and never change it.');
   await db.migrate();
-  await security.migrate(q); await emailMod.migrate(q); await noticesMod.migrate(q);
+  await security.migrate(q); await emailMod.migrate(q); await noticesMod.migrate(q); await records.migrate(q); await billing.migrate(q); await follows.migrate(q); await bridge.migrate(q); await famous.migrate(q); await push.migrate(db.pool);
+  await feats.load(); features.use(feats); records.use(db.pool); await vis.load(q);
   await q(`CREATE TABLE IF NOT EXISTS legal_acceptances (id bigserial PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, version text NOT NULL, how text NOT NULL, accepted_at timestamptz NOT NULL DEFAULT now())`);
   await require('./referrals').migrate(q); await require('./community').migrate(q); await require('./outlook').migrate(q);
-  await real.migrate(q); await require('./realcopy').migrate(q); await require('./snaptrade').migrate(q); await require('./alerts').migrate(q); await require('./photos').migrate(q);
+  await real.migrate(q); await require('./realcopy').migrate(q); await require('./snaptrade').migrate(q); await require('./alerts').migrate(q); await require('./photos').migrate(q); await require('./proalerts').migrate(q); await require('./batch6').migrate(q);
   if (!config.demoTools) await q(`INSERT INTO settings (key, value) VALUES ('clock', '"live"') ON CONFLICT (key) DO UPDATE SET value = '"live"'`).catch(() => {}); /* without demo tools, the market follows real hours */
   await marketdata.migrate(q);
   await marketdata.loadExtras();
   await push.init(db.pool);
-  notices.start();
+  notices.start(); push.startFlush(db.pool); billing.start(); follows.start({ q, pool: db.pool, push, em, notices });
+  { const prune = () => records.prune(q, feats.retention).catch(() => {}); setTimeout(prune, 60000); setInterval(prune, 24 * 3600000); }
+  if (config.billing.on) console.log('Paid plans: Stripe ' + (/_live_/.test(config.billing.secret) ? 'live' : 'test') + ' mode' + (config.billing.webhookSecret ? '' : ' (WARNING: STRIPE_WEBHOOK_SECRET is not set, so plan changes made in Stripe won\'t reach Pocket)'));
   if (config.sampleData && config.realPrices && !(await q('SELECT 1 FROM doc_profiles LIMIT 1')).rows.length){ console.log('Loading real price history before creating sample data…'); await require('./marketdata').warmForSeed().catch(e => console.error('warm', e.message)); }
   if (config.sampleData && await seedIfEmpty(db.withTx)) console.log('Loaded sample data.');
   if (config.demoSite) require('./demodates').start(db.pool, () => broadcastRaw({ type: 'resync' }));
   syncStaff().catch(e => console.error('staff badge', e.message));
+  /* Item 216: members who joined before trade and holdings privacy existed get a one-time prompt to choose. */
+  if (!(await setting('privacy216', false))){
+    await db.withTx(async tx => { for (const p of await tx.find('profiles', {})) if (p.kind !== 'demo' && !p.privacy) await tx.update('profiles', p.id, { privacy: { needsChoice: true } }); }).catch(e => console.error('privacy prompt', e.message));
+    await setSetting('privacy216', true);
+  }
+  /* Item 206: groups made before Observer seats existed get an observer link (on, 25 seats). */
+  await db.withTx(async tx => { for (const g of await tx.find('groups', {})) if (!g.observerCode) await tx.update('groups', g.id, { observerCode: 'O' + tx.newId().slice(0, 7).toUpperCase(), observerSeats: g.observerSeats || { on: true, max: 25 } }); }).catch(e => console.error('observer seats', e.message));
+  await vis.load(q);
   { const dividends = require('./dividends'); const payDiv = async () => { try { const r = await dividends.run(db.withTx); if (r.paid) console.log('Paid ' + r.paid + ' practice dividends.'); broadcast(r.changes); } catch (e){ console.error('dividends', e.message); } }; setTimeout(payDiv, 15000); setInterval(payDiv, 60 * 60000); }
   if (config.sampleData){ const fixed = await require('./seed').repairSampleTrades(db.withTx).catch(e => { console.error('sample trade repair', e.message); return 0; }); if (fixed) console.log('Repaired sample trade history for ' + fixed + ' sample investors.'); }
   if (config.mode === 'live' && !config.appSecret) console.warn('WARNING: set APP_SECRET on the live site to encrypt two-step sign-in secrets.');

@@ -4,7 +4,7 @@ const { Pool } = require('pg');
 const crypto = require('crypto');
 
 const COLS = ['profiles','portfolios','groups','memberships','posts','reactions','comments','follows','proposals','votes',
-  'copyRequests','trades','copies','reports','joinRequests','reviews','suggestions','dividends','meetings','groupWatch','studies','recurring','badges','blocks','saves','goals'];
+  'copyRequests','trades','copies','reports','joinRequests','reviews','suggestions','dividends','meetings','groupWatch','studies','recurring','badges','blocks','saves','goals','leagues','leagueMembers','pollVotes','pitches','challenges','journal','predictions'];
 const LIMITED = { posts: 400, trades: 400, comments: 400, dividends: 400 };
 const table = col => 'doc_' + col.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
 
@@ -44,6 +44,7 @@ async function migrate(){
   await pool.query(`CREATE INDEX IF NOT EXISTS security_events_user ON security_events (user_id, id)`);
   await pool.query(`CREATE TABLE IF NOT EXISTS admin_log (id bigserial PRIMARY KEY, user_id text, action text NOT NULL, detail text, status int, ts timestamptz NOT NULL DEFAULT now())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS waitlist (id serial PRIMARY KEY, email text UNIQUE NOT NULL, name text, how text, club_size text, note text, source text, invited_code text, invited_at timestamptz, created_at timestamptz NOT NULL DEFAULT now())`);
+  await pool.query(`ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS wants text`); /* what they want to start with: real, link or practice */
 }
 
 const newId = () => crypto.randomBytes(10).toString('hex');

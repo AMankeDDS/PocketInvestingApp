@@ -239,7 +239,7 @@ function vStatements(){
    and for a sell, the account that holds the stock. */
 function rTradeSheet(sym, side, acctId){
   const R = ui.real, first = pickTradeAccount(sym, side, acctId); if (!first) return false;
-  const st = { sym: sym || 'AAPL', side: side || 'buy', by: side === 'sell' ? 'shares' : 'dollars', amt: '', step: 'edit', type: 'market', lp: '', tif: 'day', chip: null, acct: first, offer: null };
+  const st = { sym: sym || 'AAPL', side: side || 'buy', by: side === 'sell' ? 'shares' : 'dollars', amt: '', step: 'edit', type: 'market', lp: '', tif: 'day', chip: null, acct: first, offer: null, aud: defaultAudience() };
   const A = () => tradeAccounts().find(a => a.id === st.acct) || tradeAccounts().find(a => a.canTrade);
   if (!A().notional) st.by = 'shares';
   const held = () => +(((A().positions || []).find(p => p.sym === st.sym) || {}).qty || 0);
@@ -248,6 +248,8 @@ function rTradeSheet(sym, side, acctId){
     const root = sh.querySelector('#rts'), q = id => root.querySelector('#' + id);
     const refreshQuote = () => Store.real.quotes([st.sym]).then(r => { ui.rquotes = Object.assign(ui.rquotes || {}, r.quotes); if (st.step === 'edit'){ const el = q('r-px'); if (el) el.textContent = usd(px()); upd(); } }).catch(() => {});
     function upd(){
+      /* Item 155: viewing linked accounts is free; trading in them is part of Pro. */
+      if (!A().alpaca && !Store.isPro()){ whyNot(q('r-after'), q('r-rev'), 'Trading in linked accounts is part of Pro. Your Alpaca account trades free.'); return; }
       const lim = st.type === 'limit' ? parseFloat(st.lp) || 0 : 0, a = parseFloat(st.amt) || 0, p = lim > 0 ? lim : px(), shares = st.by === 'dollars' ? a / p : a, dollars = st.by === 'dollars' ? a : a * p;
       q('r-est').textContent = st.by === 'dollars' ? '≈ ' + shs(Math.floor(shares * 1000) / 1000) + ' shares at ' + usd(p) : '≈ ' + usd(dollars);
       let ok = a > 0, after = '';
@@ -276,6 +278,9 @@ function rTradeSheet(sym, side, acctId){
         ${st.type === 'limit' ? `<div class="field"><label for="r-lp">Limit price ($)</label><input class="input num" id="r-lp" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(st.lp)}"><div class="hint">${st.side === 'buy' ? 'Buys only at this price or lower.' : 'Sells only at this price or higher.'} ${st.tif === 'gtc' ? 'Stays open until it fills or you cancel it.' : 'Cancels at the end of the day if it hasn\'t filled.'}</div></div>` : ''}
         <div class="field"><label for="r-amt">${st.by === 'dollars' ? 'Amount in dollars' : 'Number of shares'}</label><input class="input num" id="r-amt" type="number" min="0" step="any" inputmode="decimal" value="${esc(st.amt)}"></div>
         <div class="est"><span>Estimate</span><b class="num" id="r-est">—</b></div><div class="hint" id="r-after" style="margin:-6px 0 14px"></div>
+        ${washSlot(st.sym, st.side, st.acct === 'alpaca' ? 'alpaca' : st.acct ? 'snap:' + st.acct : null)}
+        ${audiencePicker('r-aud', st.aud)}
+        ${!A().alpaca && !Store.isPro() ? `<div class="banner" style="margin:0 0 12px"><div style="flex:1"><b>Trade in your linked accounts with Pro</b><div class="small">Viewing them stays free.${Store.billing.on && Store.billing.trialDays ? ` Try Pro free for ${Store.billing.trialDays} days.` : ''}</div></div><button class="btn sm ember" id="r-pro">${Store.billing.on && Store.billing.trialDays ? 'Start free trial' : 'See Pro'}</button></div>` : ''}
         <button class="btn" id="r-rev" style="width:100%">Review order</button>`;
       if (q('r-acct')) q('r-acct').onchange = () => { st.acct = q('r-acct').value; st.chip = null; if (!A().notional && st.by === 'dollars'){ st.amt = convertAmount(st.amt, 'shares', px(), true); st.by = 'shares'; } draw(); };
       wireStockSearch(q('r-q'), q('r-res'), { current: () => st.sym, held: () => (A().positions || []).filter(p => p.qty > 0 && p.kind !== 'crypto').map(p => p.sym),
@@ -289,7 +294,8 @@ function rTradeSheet(sym, side, acctId){
       q('r-type').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.k === st.type) return; st.type = b.dataset.k; if (st.type === 'limit'){ if (!st.lp) st.lp = px().toFixed(2); if (st.by === 'dollars'){ st.amt = convertAmount(st.amt, 'shares', parseFloat(st.lp), true); st.by = 'shares'; } if (st.side === 'buy') st.chip = null; } draw(); };
       if (q('r-tif')) q('r-tif').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.tif = b.dataset.k; draw(); };
       if (q('r-lp')) q('r-lp').oninput = () => { st.lp = q('r-lp').value; upd(); };
-      q('r-rev').onclick = review; upd();
+      if (q('r-aud')) q('r-aud').onchange = () => { st.aud = q('r-aud').value; q('r-aud-h').textContent = audienceHint(st.aud); };
+      q('r-rev').onclick = review; if (q('r-pro')) q('r-pro').onclick = () => { closeModal(); proSheet(() => rTradeSheet(st.sym, st.side, st.acct), 'linked'); }; upd();
     }
     function review(){
       const a = parseFloat(st.amt) || 0, p = px();
@@ -303,13 +309,14 @@ function rTradeSheet(sym, side, acctId){
       q('r-back').onclick = () => { st.step = 'edit'; draw(); };
       q('r-place').onclick = async () => {
         q('r-place').disabled = true;
-        try { const o = { sym: st.sym, side: st.side }; if (st.side === 'sell' && st.chip === '1') o.qty = held(); else if (st.by === 'dollars') o.notional = a; else o.qty = a; if (st.type === 'limit'){ o.type = 'limit'; o.limitPrice = parseFloat(st.lp); o.tif = st.tif; }
+        try { const o = { sym: st.sym, side: st.side, audience: st.aud }; if (st.side === 'sell' && st.chip === '1') o.qty = held(); else if (st.by === 'dollars') o.notional = a; else o.qty = a; if (st.type === 'limit'){ o.type = 'limit'; o.limitPrice = parseFloat(st.lp); o.tif = st.tif; }
           const acc = A(); rememberTradeAccount(acc.id);
           if (acc.alpaca){ await Store.real.order(o); closeModal(); toast(`Order sent: ${st.side === 'buy' ? 'buy' : 'sell'} ${st.by === 'dollars' ? usd(a) + ' of' : shs(a)} ${st.sym}. We'll tell you when it fills.`); loadReal(); return; }
           const r = await Store.real.linkOrder(Object.assign({ accountId: acc.snapId, price: px() }, o)); closeModal();
           toast(r.order.status === 'filled' ? `Filled in ${r.order.label || 'your brokerage'}: ${st.side === 'buy' ? 'bought' : 'sold'} ${st.sym}.` : `Order sent to ${r.order.label || 'your brokerage'}. We'll tell you when it fills.`, { ms: 6000 });
           setTimeout(() => loadLinked(true), 1500);
         } catch(e){ q('r-place').disabled = false;
+          if (e.code === 'pro'){ closeModal(); return proSheet(() => rTradeSheet(st.sym, st.side, st.acct), 'linked'); }
           if (e.code === 'notional'){ const acc = A(); if (ui.linked) ui.linked.connections.forEach(c => { if (c.accounts.some(x => 'snap:' + x.id === acc.id)) c.noNotional = true; });
             const n = e.shares || 0; q('r-offer').innerHTML = `<div class="banner" style="margin-bottom:12px">${esc(e.message)} ${n >= 1 ? `<div style="margin-top:8px"><button class="btn sm" id="r-whole">Use ${n} whole share${n === 1 ? '' : 's'} (about ${usd(n * (e.price || px()))})</button></div>` : '<div style="margin-top:6px">That amount is less than one share.</div>'}</div>`;
             const w = q('r-whole'); if (w) w.onclick = () => { st.by = 'shares'; st.amt = String(n); st.chip = null; review(); }; return; }

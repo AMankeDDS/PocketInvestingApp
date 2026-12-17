@@ -1,6 +1,6 @@
 /* App shell: routing, navigation, render loop, toasts and modals. */
 
-function route(){ const h = (location.hash || '#/home').slice(2).split('/'); return { name: h[0] || 'home', a: h[1] ? decodeURIComponent(h[1]) : null, b: h[2] || null }; }
+function route(){ const h = (location.hash || '#/home').slice(2).split('/'); return { name: h[0] || 'home', a: h[1] ? decodeURIComponent(h[1]) : null, b: h[2] || null, c: h[3] || null }; }
 
 /* In-app history. Each screen visit gets a position in the browser's history, so "← Back" returns to the
    screen you came from (named in the link), with its scroll position and Explore tab as you left them. */
@@ -58,11 +58,12 @@ function renderNav(){
   const fbIcon = Store.signedIn ? `<button class="btn ghost sm fb-top" data-act="feedback" aria-label="Send feedback" title="Send feedback"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>` : '';
   const sess = `<span class="session" title="${esc(s.label)}" aria-label="${esc(s.label)}"><span class="dot ${s.open ? 'on' : ''}"></span><span class="sess-label">${esc(s.label)}</span><span class="sess-short">${esc(s.label.replace(/^Market /i, '').replace(/^./, x => x.toUpperCase()))}</span>${s.demo ? '<span class="sess-x"> (demo clock)</span>' : ''}</span>`;
   $('#rail').innerHTML = `<a class="brand" href="#/home" data-act="gohome" aria-label="Pocket Investing, go to Home" style="color:inherit;text-decoration:none"><span class="mark">P</span>Pocket Investing</a><button class="nav" data-act="search" style="width:calc(100% - 24px);border:0;background:none;text-align:left;cursor:pointer;font:inherit;color:inherit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Search</span></button>` +
-    railItems.map(([k, l, i]) => `<a class="nav ${on(k)}" href="${href(k)}"${k === 'explore' ? ' data-act="navexplore"' : ''}>${ICON[i]}<span>${l}</span>${['inbox', 'home', 'portfolio'].includes(k) && n ? `<span class="badge">${n}</span>` : ''}</a>`).join('') +
+    railItems.map(([k, l, i]) => `<a class="nav ${on(k)}" href="${href(k)}"${k === 'explore' ? ' data-act="navexplore"' : ''}>${ICON[i]}<span>${l}</span>${['inbox', 'home', 'portfolio'].includes(k) && n ? `<span class="badge">${n}</span>` : k === 'groups' && groupUnreadTotal() ? `<span class="badge" aria-label="${groupUnreadTotal()} new in your groups">${groupUnreadTotal()}</span>` : ''}</a>`).join('') +
     `<a class="nav ${r === 'notifications' ? 'on' : ''}" href="#/notifications">${ICON.bell}<span>Notifications</span>${un ? `<span class="badge">${un}</span>` : ''}</a>` +
     (!Store.signedIn && Store.ready ? `<button class="btn" data-act="signin" style="margin:10px 12px">Sign in</button>` : '') +
     (Store.adminNeeds2fa && !Store.canEdit ? `<a class="nav ${r === 'admin' ? 'on' : ''}" href="#/admin">${ICON.me}<span>Beta admin</span></a>` : '') + (Store.canEdit ? `${Store.site.demoTools ? `<a class="nav ${r === 'demo' ? 'on' : ''}" href="#/demo">${ICON.demo}<span>Demo controls</span></a>` : ''}<a class="nav ${r === 'metrics' ? 'on' : ''}" href="#/metrics">${ICON.metrics}<span>Pilot metrics</span></a><a class="nav ${r === 'admin' ? 'on' : ''}" href="#/admin">${ICON.me}<span>Beta admin</span></a>` : '') + sess;
-  $('#bottomnav').innerHTML = items.map(([k, l, i]) => `<a class="${on(k)}" href="${href(k)}"${k === 'explore' ? ' data-act="navexplore"' : ''}>${ICON[i]}<span>${l}</span>${['inbox', 'home', 'portfolio'].includes(k) && n ? `<span class="badge">${n}</span>` : ''}</a>`).join('');
+  $('#bottomnav').innerHTML = items.map(([k, l, i]) => `<a class="${on(k)}" href="${href(k)}"${k === 'explore' ? ' data-act="navexplore"' : ''}>${ICON[i]}<span>${l}</span>${['inbox', 'home', 'portfolio'].includes(k) && n ? `<span class="badge">${n}</span>` : k === 'groups' && groupUnreadTotal() ? `<span class="badge">${groupUnreadTotal()}</span>` : ''}</a>`).join('');
+  appBadge(n + groupUnreadTotal());
   $('#topbar').innerHTML = `<a class="brand" href="#/home" data-act="gohome" aria-label="Pocket, go to Home" style="color:inherit;text-decoration:none"><span class="mark">P</span><span class="brand-word">Pocket</span></a><div class="tb-right" style="display:flex;gap:8px;align-items:center">${sess}${searchBtn}${fbIcon}${!Store.signedIn && Store.ready ? '<button class="btn sm" data-act="signin">Sign in</button>' : ''}${Store.get('profiles', Store.myPid) ? bell : ''}${Store.canEdit ? `<a href="${Store.site.demoTools ? '#/demo' : '#/admin'}" class="btn ghost sm" aria-label="Admin tools" title="Admin tools"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></a>` : ''}</div>`;
   requestAnimationFrame(() => { const tb = $('#topbar'); if (tb) document.documentElement.style.setProperty('--tb-h', Math.round(tb.getBoundingClientRect().height) + 'px'); });
 }
@@ -91,6 +92,16 @@ function render(){
     case 'feed': ui.exploreTab = 'feed'; html = vExplore(); break;
     case 'groups': html = vGroups(); break;
     case 'group': html = vGroup(r.a, r.b); break;
+    case 'challenge': html = vChallenge(r.a); break;
+    case 'money': html = vMoney(r.a); break;
+    case 'compare': html = vCompare(r.a); break;
+    case 'journal': html = vJournal(r.a); break;
+    case 'strategies': html = vStrategies(); break;
+    case 'strategy': html = vStrategy(r.a); break;
+    case 'gift': html = vGift(r.a); break;
+    case 'autoinvest': html = vAutoInvest(); break;
+    case 'household': html = vHousehold(); break;
+    case 'learn': html = vLearn(r.a); break;
     case 'inbox': html = vInbox(); break;
     case 'u': html = vProfile(r.a || Store.myPid); break;
     case 'stock': html = vStock(r.a); break;
@@ -119,8 +130,14 @@ function render(){
     case 'disclosures': html = vLegal('disclosures'); break;
     case 'legal': html = vLegal(['subscription', 'referral'].includes(r.a) ? r.a : 'terms'); break;
     case 'admin': html = vAdmin(); break;
+    case 'billing': html = vBilling(); break;
+    case 'check': ui.check = r.a === 'fresh' ? null : ui.check; html = vCheck(); break;
     case 'settings': html = vSettings(r.a); break;
     case 'invite': html = vInvite(r.a, r.b); break;
+    case 'observe': html = vObserve(r.a); break;
+    case 'famous': html = vFamous(r.a); break;
+    case 'leagues': html = vLeagues(); break;
+    case 'league': html = vLeague(r.a); break;
     case 'ref': html = vRef(r.a); break;
     case 'signup': try { if (r.a) sessionStorage.setItem('pi_invite_code', r.a); } catch(e){} html = Store.signedIn ? vHome() : vOnboard(); break;
     case 'digest': html = vDigest(); break;
@@ -137,7 +154,7 @@ function render(){
   html = strip + html;
   const ac = Store.actingAs; if (ac) html = `<div class="banner ember" style="margin-bottom:16px" role="status"><div style="flex:1"><b>Acting as ${esc(Store.get('profiles', Store.myPid) ? Store.displayName(Store.myPid) : 'a test account')}</b> <span class="small">(test account)</span><div class="small">Everything you do here is real in the sandbox and recorded in the admin log under ${esc(ac.admin)}. Ends ${new Date(ac.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</div></div><button class="btn sm" data-act="actstop">Return to your account</button></div>` + html;
   const mt = Store.maintenance; if (mt && mt.on) html = `<div class="banner ember" style="margin-bottom:16px" role="status"><div style="flex:1"><b>Pocket is read-only for a few minutes</b><div class="small">${esc(mt.message || "We're fixing an issue. Your account and money are safe; you can look around, and changes will work again shortly.")}</div></div></div>` + html;
-  view.innerHTML = (Store.signedIn ? statusBanner() : '') + html; maybeWalkthrough();
+  view.innerHTML = (Store.signedIn ? statusBanner() : '') + html; maybeWalkthrough(); afterGroupRender(r);
   try { ichRestore(); } catch(e){}
   renderFeedbackButton();
   /* Item 109: toggle buttons and tabs say which one is selected, for screen readers. */

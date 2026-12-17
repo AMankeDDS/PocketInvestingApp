@@ -239,6 +239,21 @@ function vUnsub(token){
 async function act2(a, el, ev, busy, id){
   switch (a){
     case 'lnkadd': case 'lnkre': case 'lnksync': case 'lnktrade': case 'lnkdis': case 'lnkdisgo': case 'lnkdone': return linkedAct(el, ev, busy);
+    case 'gplan': case 'gtier': case 'billportal': return billingAct(el, ev, busy);
+    case 'a2hsoff': case 'pinpost': case 'gmute': return chatAct(el, ev, busy);
+    case 'newsf': case 'newspro': return newsAct(el, ev, busy);
+    case 'savepriv': case 'postaud': return privacyAct(el, ev, busy);
+    case 'observe': return observeAct(el, ev, busy);
+    case 'mixtry': return mixSheet(el.dataset.k);
+    case 'autonew': case 'autoedit': case 'autopause': case 'autodel': case 'autocheck': case 'autoplace': case 'wiper': case 'prednew': case 'preddel': case 'lessondone':
+    case 'hhinvite': case 'hhanswer': case 'hhshare': case 'hhend': case 'pdismiss': case 'vaultup': case 'vaultdel': case 'tplcopy': case 'tplprint': return b6Act(el, ev, busy);
+    case 'taxall': case 'taxrefresh': case 'digestfreq': case 'compare': case 'cmpadd': case 'cmprm': case 'jnew': case 'jtrade': case 'jedit': case 'jreview': case 'jtag': case 'jdel': case 'jshare':
+    case 'xpnew': case 'xptrade': case 'xpsell': case 'xprename': case 'xpdel': case 'valsave': case 'giftbuy': case 'giftshare': case 'giftredeem': return proAct(el, ev, busy);
+    case 'gchan': case 'gchanedit': case 'gpoll': case 'pollvote': case 'pollchange': case 'tpost': case 'newthread': case 'pitchnew': case 'pitchall': case 'pitchclose': case 'pitchdel': case 'goaledit': case 'slugsave': case 'sharecard':
+    case 'chnew': case 'chans': case 'chcancel': case 'chtrade': case 'chsell': case 'splitsave': case 'splitjoin': case 'splitleave': return groups4Act(el, ev, busy);
+    case 'lgnew': case 'lgjoin': case 'lgtrade': case 'lgsell': case 'lgcode': return leagueAct(el, ev, busy);
+    case 'brsave': case 'broff': return bridgeAct(el, ev, busy);
+    case 'copyctl': return copyControlsSheet({ gid: el.dataset.gid || null, pid: el.dataset.id || null });
     case 'afundays': ui.afunDays = +el.dataset.k; ui.afun = null; return render();
     case 'alpsignup': window.open(ALPACA_SIGNUP, '_blank', 'noopener'); return Store.real.event('signup').then(() => { if (ui.real) { ui.real.funnel = Object.assign({}, ui.real.funnel, { signupAt: ui.real.funnel && ui.real.funnel.signupAt || new Date().toISOString() }); } render(); }, () => {});
     case 'alphave': return Store.real.event('have').then(() => { if (ui.real) { ui.real.funnel = Object.assign({}, ui.real.funnel, { haveAt: new Date().toISOString() }); } render(); }, errToast);

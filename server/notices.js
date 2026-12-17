@@ -6,11 +6,14 @@
    - a daily summary goes to the Pocket team each morning;
    - one-click unsubscribe (the email footer link and the List-Unsubscribe header). */
 const config = require('./config');
+const cats = require('./notifcats');
 
 async function migrate(q){
   await q(`CREATE TABLE IF NOT EXISTS email_notices (id bigserial PRIMARY KEY, user_id text NOT NULL, kind text NOT NULL, subject text NOT NULL, lines jsonb NOT NULL,
     button jsonb, due_at timestamptz NOT NULL, check_kind text, check_id text, created_at timestamptz NOT NULL DEFAULT now(), done boolean NOT NULL DEFAULT false)`);
   await q(`CREATE INDEX IF NOT EXISTS email_notices_due ON email_notices (done, due_at)`);
+  /* always: the member chose email for this (email only), so it goes out even if they opened Pocket; force: a group set to email only */
+  for (const c of ['always boolean NOT NULL DEFAULT false', 'force boolean NOT NULL DEFAULT false']) await q(`ALTER TABLE email_notices ADD COLUMN IF NOT EXISTS ${c}`);
   await q(`CREATE TABLE IF NOT EXISTS notice_marks (key text PRIMARY KEY, at timestamptz NOT NULL DEFAULT now())`);
   for (const c of ['confirm_sent_at timestamptz', 'emailed_at timestamptz']) await q(`ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS ${c}`);
   /* Founding Leader applications from the website (item 113). */
@@ -32,9 +35,9 @@ function create(d){
   async function later(userId, kind, subject, lines, button, opt = {}){
     if (!userId) return;
     const wait = opt.delayMin == null ? 15 : opt.delayMin;
-    if (!wait) return em.notice(userId, kind, subject, lines, button).catch(e => console.error('notice', e.message));
-    await q(`INSERT INTO email_notices (user_id, kind, subject, lines, button, due_at, check_kind, check_id) VALUES ($1, $2, $3, $4, $5, now() + ($6 || ' minutes')::interval, $7, $8)`,
-      [userId, kind, subject, JSON.stringify(lines), button ? JSON.stringify(button) : null, String(wait), opt.check ? opt.check[0] : null, opt.check ? String(opt.check[1]) : null]);
+    if (!wait) return em.notice(userId, kind, subject, lines, button, { force: !!opt.force }).catch(e => console.error('notice', e.message));
+    await q(`INSERT INTO email_notices (user_id, kind, subject, lines, button, due_at, check_kind, check_id, always, force) VALUES ($1, $2, $3, $4, $5, now() + ($6 || ' minutes')::interval, $7, $8, $9, $10)`,
+      [userId, kind, subject, JSON.stringify(lines), button ? JSON.stringify(button) : null, String(wait), opt.check ? opt.check[0] : null, opt.check ? String(opt.check[1]) : null, !!opt.always, !!opt.force]);
   }
 
   /* Is the thing the email is about still waiting? */
@@ -49,20 +52,48 @@ function create(d){
   }
 
   async function sweep(){
-    const due = (await q(`UPDATE email_notices SET done = true WHERE id IN (SELECT id FROM email_notices WHERE NOT done AND due_at <= now() ORDER BY id LIMIT 50) RETURNING *`)).rows;
+    /* Email bundling (item 183): everything due for the same member and kind goes out as one email. Anything else
+       still waiting for that member and kind in the next hour joins it, so a busy group doesn't flood an inbox. */
+    const due = (await q(`UPDATE email_notices SET done = true WHERE NOT done AND (user_id, kind) IN (SELECT user_id, kind FROM email_notices WHERE NOT done AND due_at <= now() GROUP BY user_id, kind LIMIT 50)
+      AND (due_at <= now() OR always) RETURNING *`)).rows;
+    const groups = new Map();
     for (const n of due){
       try {
-        /* They opened Pocket after this was created, so they've seen it in the app. */
-        const seen = (await q('SELECT 1 FROM sessions WHERE user_id = $1 AND last_used_at > $2 LIMIT 1', [n.user_id, n.created_at])).rows.length;
+        /* They opened Pocket after this was created, so they've seen it in the app (unless they chose email only). */
+        const seen = !n.always && (await q('SELECT 1 FROM sessions WHERE user_id = $1 AND last_used_at > $2 LIMIT 1', [n.user_id, n.created_at])).rows.length;
         if (seen || !(await stillWaiting(n.check_kind, n.check_id))) continue;
-        await em.notice(n.user_id, n.kind, n.subject, n.lines, n.button || undefined);
+        const k = n.user_id + '|' + n.kind; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(n);
       } catch (e){ console.error('notice sweep', e.message); }
+    }
+    const NOUN = { chat: ['group post', 'group posts'], follows: ['trade by investors you follow', 'trades by investors you follow'], mentions: ['mention or reply', 'mentions and replies'], votes: ['group update', 'group updates'], social: ['follower update', 'follower updates'], approvals: ['copy request', 'copy requests'], alerts: ['price alert', 'price alerts'] };
+    for (const list of groups.values()){
+      try {
+        const n = list[0], force = list.some(x => x.force);
+        if (list.length === 1){ await em.notice(n.user_id, n.kind, n.subject, n.lines, n.button || undefined, { force }); continue; }
+        const w = NOUN[n.kind] || ['update', 'updates'];
+        await em.notice(n.user_id, n.kind, `${list.length} new ${w[1]} on Pocket`, list.slice(0, 12).map(x => `${x.subject}${x.lines && x.lines[0] ? ': ' + x.lines[0] : ''}`).concat(list.length > 12 ? [`And ${list.length - 12} more.`] : []),
+          { label: 'Open Pocket', url: link('/#/notifications') }, { force });
+      } catch (e){ console.error('notice bundle', e.message); }
     }
     await q(`DELETE FROM email_notices WHERE done AND created_at < now() - interval '7 days'`).catch(() => {});
   }
 
   /* Approval requests from the practice sites (called with the push module's list of new requests). */
+  /* The member's channel choice for a category, plus their choice for the group it happened in. */
+  async function choice(uid, cat, gid){
+    const p = (await q('SELECT data FROM doc_profiles WHERE id = $1', ['u_' + uid])).rows[0], u = (await q('SELECT email_prefs FROM users WHERE id = $1', [uid])).rows[0];
+    const n = ((p && p.data) || {}).notif || {}, ch = cats.chOf(n, u && u.email_prefs);
+    return { v: ch[cat], gm: cats.groupMode(n, gid) };
+  }
   async function fromPush(o, c){
+    /* New votes and follower or join-request updates, for members who chose email for them. */
+    if (['votes', 'social'].includes(o.kind)){
+      for (const pid of o.pids){ const uid = uidOf(pid); if (!uid) continue;
+        const { v, gm } = await choice(uid, o.kind, o.gid); if (gm === 'mute') continue;
+        const emailOnly = v === 'email' || gm === 'email'; if (!emailOnly && v !== 'both') continue;
+        await later(uid, o.kind, o.payload.title, [o.payload.body], { label: 'Open in Pocket', url: link(o.payload.url || '/#/notifications') }, { delayMin: emailOnly ? 60 : 15, always: emailOnly, force: gm === 'email' }); }
+      return;
+    }
     if (o.kind !== 'approvals' || !['copyRequests', 'reviews'].includes(c.col)) return;
     const d = c.data || {};
     for (const pid of o.pids){ const uid = uidOf(pid); if (!uid) continue;
@@ -75,7 +106,11 @@ function create(d){
   async function fromNotify(pids, payload){
     if (!payload || !payload.mail) return;
     for (const pid of pids){ const uid = uidOf(pid); if (!uid) continue;
-      await later(uid, payload.mail, payload.title, [payload.body], { label: 'Open in Pocket', url: link(payload.url || '/#/notifications') }, { delayMin: payload.mailDelay }); }
+      const cat = cats.KIND_CAT[payload.kind || payload.mail] || payload.mail, { v, gm } = await choice(uid, cat, payload.gid);
+      if (gm === 'mute') continue;
+      const emailOnly = v === 'email' || gm === 'email';
+      if (!emailOnly && v !== 'both') continue;
+      await later(uid, payload.mail, payload.title, [payload.body], { label: 'Open in Pocket', url: link(payload.url || '/#/notifications') }, { delayMin: emailOnly ? 60 : payload.mailDelay, always: emailOnly, force: gm === 'email' }); }
   }
 
   /* Votes closing soon: once per member per vote, for members who haven't voted. */

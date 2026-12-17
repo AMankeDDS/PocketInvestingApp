@@ -9,7 +9,7 @@ const BANDS = [0.005, 0.02, 0.05, 0.10, 0.15, 0.25];
 const riskScore = vol => { let s = 1; for (const b of BANDS) if (vol >= b) s++; return s; };
 const pv = pf => (pf.cash || 0) + Object.entries(pf.positions || {}).reduce((a, [s, p]) => a + p.shares * Market.price(s), 0);
 
-async function compute(q, pid, sinceTs){
+async function compute(q, pid, sinceTs, full){
   const pf = (await q('SELECT data FROM doc_portfolios WHERE id = $1', [pid])).rows[0]; if (!pf) return null;
   const prof = ((await q('SELECT data FROM doc_profiles WHERE id = $1', [pid])).rows[0] || {}).data || {};
   const trades = (await q(`SELECT data FROM doc_trades WHERE data->>'pid' = $1 ORDER BY (data->>'ts')::bigint`, [pid])).rows.map(r => r.data);
@@ -21,7 +21,7 @@ async function compute(q, pid, sinceTs){
   const events = trades.concat(divs, flows).sort((a, b) => a.ts - b.ts);
   const now = Date.now(), first = trades.length ? trades[0].ts : now;
   const born = Math.max(pf.data.kind === 'club' || !trades.length ? Math.min(prof.createdTs || first, first) : first, pf.data.resetTs || 0); /* starts at the first trade (no flat stretch before it); a practice reset restarts it */
-  const start = Math.max(born, sinceTs || 0, now - 365 * DAY);
+  const start = Math.max(born, sinceTs || 0, full ? 0 : now - 365 * DAY); /* item 160: Pro sees the whole history */
   /* Walk backwards from today's actual holdings, undoing each trade, so today's value is always exact. */
   let cash = pf.data.cash || 0; const pos = {}; Object.entries(pf.data.positions || {}).forEach(([s, p]) => { pos[s] = p.shares; });
   let i = events.length - 1, negative = false;
@@ -46,7 +46,7 @@ async function compute(q, pid, sinceTs){
   let peak = idx[0], mdd = 0; idx.forEach(v => { peak = Math.max(peak, v); mdd = Math.min(mdd, v / peak - 1); });
   const monthly = []; const d = new Date(now); d.setUTCDate(1); d.setUTCHours(0, 0, 0, 0);
   const at = t => { let best = null; for (const p of pts){ if (p.t <= t) best = p; else break; } return best; };
-  for (let m = 0; m < 12; m++){
+  for (let m = 0; m < (full ? 36 : 12); m++){
     const ms = new Date(d); ms.setUTCMonth(d.getUTCMonth() - m); const me = new Date(ms); me.setUTCMonth(ms.getUTCMonth() + 1);
     if (me.getTime() <= start) break;
     const a = at(Math.max(ms.getTime(), start)) || pts[0], b = at(Math.min(me.getTime(), now)) || pts[pts.length - 1];
@@ -55,23 +55,31 @@ async function compute(q, pid, sinceTs){
   }
   /* Typical holding time: first-in, first-out matching of sells to earlier buys. */
   const lots = {}; let heldDays = 0, heldShares = 0;
-  trades.forEach(t => { if (t.side === 'buy') (lots[t.sym] = lots[t.sym] || []).push({ sh: t.shares, ts: t.ts }); else { let left = t.shares; const L = lots[t.sym] || []; while (left > 1e-6 && L.length){ const lot = L[0], use = Math.min(lot.sh, left); heldDays += use * (t.ts - lot.ts) / DAY; heldShares += use; lot.sh -= use; left -= use; if (lot.sh < 1e-6) L.shift(); } } });
+  let wins = 0, closes = 0; /* item 160: share of sells that closed at a gain */
+  trades.forEach(t => { if (t.side === 'buy') (lots[t.sym] = lots[t.sym] || []).push({ sh: t.shares, ts: t.ts, px: t.price }); else { let left = t.shares, g = 0, any = false; const L = lots[t.sym] || []; while (left > 1e-6 && L.length){ const lot = L[0], use = Math.min(lot.sh, left); heldDays += use * (t.ts - lot.ts) / DAY; heldShares += use; g += use * (t.price - lot.px); any = true; lot.sh -= use; left -= use; if (lot.sh < 1e-6) L.shift(); } if (any){ closes++; if (g > 0) wins++; } } });
   let openDays = 0, openShares = 0; Object.values(lots).forEach(L => L.forEach(l => { openDays += l.sh * (now - l.ts) / DAY; openShares += l.sh; }));
   const recent = trades.filter(t => t.ts > now - 90 * DAY && !String(t.copyOf || '').startsWith('portfolio:')).length;
   const divTotal = divs.filter(x => x.ts > now - 365 * DAY).reduce((a, x) => a + x.amount, 0);
   return { pid, dividends12m: Math.round(divTotal * 100) / 100, since: start, days, sinceStart: start === born || start === sinceTs, totalReturn: idx[idx.length - 1] - 1, maxDrawdown: mdd, volatility: vol, riskScore: Object.keys(pf.data.positions || {}).length ? riskScore(vol) : 1, thin: !Object.keys(pf.data.positions || {}).length || days < 14,
+    winRate: closes ? wins / closes : null, closedTrades: closes, best: monthly.filter(m => m.ret != null).reduce((b, m) => !b || m.ret > b.ret ? m : b, null), worst: monthly.filter(m => m.ret != null).reduce((b, m) => !b || m.ret < b.ret ? m : b, null), full: !!full,
     monthly, avgHoldDays: heldShares ? heldDays / heldShares : null, openPositionAgeDays: openShares ? openDays / openShares : null, tradesPerMonth: recent / 3, trades: trades.length, approximate,
     series: pts.filter((p, k) => k % Math.max(1, Math.round(pts.length / 120)) === 0 || k === pts.length - 1).map(p => ({ t: p.t, v: Math.round(p.v * 100) / 100 })) };
 }
-async function get(q, key, pid, sinceTs){
+async function get(q, key, pid, sinceTs, full){
   const c = cache.get(key); if (c && Date.now() - c.at < 5 * 60000) return c.v;
-  const v = await compute(q, pid, sinceTs); cache.set(key, { at: Date.now(), v }); if (cache.size > 2000) cache.delete(cache.keys().next().value); return v;
+  const v = await compute(q, pid, sinceTs, full); cache.set(key, { at: Date.now(), v }); if (cache.size > 2000) cache.delete(cache.keys().next().value); return v;
 }
 function mount(app, d){
   const { q, wrap, ok, bad } = d;
   const memberOf = async (req, gid) => { const u = await d.currentUser(req); if (!u) return false; if (d.isAdmin(u)) return true; const m = ((await q('SELECT data FROM doc_memberships WHERE id = $1', [gid + '__u_' + u.id])).rows[0] || {}).data; return !!m && m.role !== 'observer'; };
+  /* Item 160: an investor's full track record (all history, worst drop, swings, win rate, best and worst months) is
+     part of Pro. Free members see the past 3 months. Your own record and the demo site are always full. */
   app.get('/api/stats/investor/:pid', wrap(async (req, res) => {
-    if (String(req.params.pid).startsWith('club_')) return bad(res, 'Investor not found.', 404); const v = await get(q, 'i:' + req.params.pid, String(req.params.pid)); if (!v) return bad(res, 'Investor not found.', 404); ok(res, { stats: v }); }));
+    const pid = String(req.params.pid); if (pid.startsWith('club_') || /^(lg_|ch_|xp_)/.test(pid)) return bad(res, 'Investor not found.', 404);
+    const u = await d.currentUser(req), me = u && ((await q('SELECT data FROM doc_profiles WHERE id = $1', ['u_' + u.id])).rows[0] || {}).data;
+    const full = d.demoSite || (u && (d.isAdmin(u) || 'u_' + u.id === pid)) || (me && (me.plan === 'pro' || me.kind === 'demo'));
+    const v = await get(q, (full ? 'if:' : 'i:') + pid, pid, null, full); if (!v) return bad(res, 'Investor not found.', 404);
+    ok(res, { stats: full ? v : limited(v) }); }));
   app.get('/api/stats/group/:gid', wrap(async (req, res) => {
     const g = ((await q('SELECT data FROM doc_groups WHERE id = $1', [String(req.params.gid)])).rows[0] || {}).data; if (!g) return bad(res, 'Group not found.', 404);
     if (g.pooled && !(await memberOf(req, String(req.params.gid)))) return bad(res, "A pooled club's results are for its members.", 403);
@@ -79,4 +87,9 @@ function mount(app, d){
     const v = await get(q, 'g:' + req.params.gid + ':' + pid, pid, g.createdTs); ok(res, { stats: v, leadPid: g.leadPid });
   }));
 }
-module.exports = { mount, compute, riskScore };
+function limited(v){
+  const cut = Date.now() - 91 * DAY, pts = (v.series || []).filter(p => p.t >= cut), a = pts[0], b = pts[pts.length - 1];
+  return { pid: v.pid, limited: true, days: Math.min(v.days, 91), since: a ? a.t : v.since, totalReturn: a && b && a.v ? b.v / a.v - 1 : v.totalReturn, riskScore: v.riskScore, thin: v.thin, tradesPerMonth: v.tradesPerMonth, trades: v.trades,
+    monthly: (v.monthly || []).slice(-3), series: pts, sinceStart: false, approximate: v.approximate };
+}
+module.exports = { mount, compute, riskScore, limited };

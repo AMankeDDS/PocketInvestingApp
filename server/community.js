@@ -5,13 +5,14 @@ const BAN = /guarantee|pump|dump|signal|get ?rich|rich ?quick|free ?money|can'?t
 async function migrate(q){
   await q(`ALTER TABLE feedback ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'feedback', ADD COLUMN IF NOT EXISTS note text, ADD COLUMN IF NOT EXISTS updated_at timestamptz`);
   await q(`CREATE TABLE IF NOT EXISTS support_requests (id text PRIMARY KEY, ref text UNIQUE NOT NULL, user_id text NOT NULL, topic text NOT NULL, body text NOT NULL, screenshot text, complaint boolean NOT NULL DEFAULT false, status text NOT NULL DEFAULT 'received', outcome text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`);
+  await q(`ALTER TABLE support_requests ADD COLUMN IF NOT EXISTS priority boolean NOT NULL DEFAULT false`).catch(() => {}); /* item 167: Pro messages go first */
   await q(`CREATE TABLE IF NOT EXISTS support_replies (id bigserial PRIMARY KEY, request_id text NOT NULL, from_admin boolean NOT NULL, body text NOT NULL, ts timestamptz NOT NULL DEFAULT now())`);
   await q(`CREATE TABLE IF NOT EXISTS incidents (id text PRIMARY KEY, title text NOT NULL, status text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz)`);
   await q(`CREATE TABLE IF NOT EXISTS incident_updates (id bigserial PRIMARY KEY, incident_id text NOT NULL, status text NOT NULL, body text NOT NULL, ts timestamptz NOT NULL DEFAULT now())`);
 }
 function mount(app, d){
   const { q, wrap, ok, bad, needUser, needAdmin, push, db, sendTo } = d;
-  const tell = (uid, title, body, url) => { push.send(db.pool, ['u_' + uid], { title, body, url, tag: 'c-' + Date.now() }).catch(() => {}); sendTo(uid, { type: 'alert', text: title + '. ' + body }); };
+  const tell = (uid, title, body, url) => { push.send(db.pool, ['u_' + uid], { title, body, url, tag: 'c-' + Date.now() }, 'support').catch(() => {}); sendTo(uid, { type: 'alert', text: title + '. ' + body }); };
   const clean = (s, n) => String(s || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, n);
   /* Ideas and reports, with statuses members can see. */
   app.get('/api/my-ideas', wrap(async (req, res) => { const u = await needUser(req, res); if (!u) return;
@@ -36,8 +37,9 @@ function mount(app, d){
   app.post('/api/support', supportLimit, wrap(async (req, res) => { const u = await needUser(req, res); if (!u) return;
     const topic = ['account', 'money', 'groups', 'bug', 'other'].includes(req.body.topic) ? req.body.topic : 'other', body = clean(req.body.body, 4000); if (!body) return bad(res, 'Tell us what happened.');
     const shot = realImage(req.body.screenshot) && String(req.body.screenshot).length < 1.4e6 ? req.body.screenshot : null;
-    const r = ref(); await q('INSERT INTO support_requests (id, ref, user_id, topic, body, screenshot, complaint) VALUES ($1, $2, $3, $4, $5, $6, $7)', [db.newId(), r, u.id, topic, body, shot, topic === 'money' && !!req.body.complaint]);
-    ok(res, { ref: r }); }));
+    const pp = ((await q('SELECT data FROM doc_profiles WHERE id = $1', ['u_' + u.id])).rows[0] || {}).data || {}, priority = pp.plan === 'pro';
+    const r = ref(); await q('INSERT INTO support_requests (id, ref, user_id, topic, body, screenshot, complaint, priority) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [db.newId(), r, u.id, topic, body, shot, topic === 'money' && !!req.body.complaint, priority]);
+    ok(res, { ref: r, priority }); }));
   app.get('/api/support', wrap(async (req, res) => { const u = await needUser(req, res); if (!u) return;
     const rs = (await q('SELECT id, ref, topic, body, status, complaint, created_at, updated_at FROM support_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30', [u.id])).rows;
     for (const r of rs) r.replies = (await q('SELECT from_admin, body, ts FROM support_replies WHERE request_id = $1 ORDER BY ts', [r.id])).rows;
@@ -47,7 +49,7 @@ function mount(app, d){
     const body = clean(req.body.body, 4000); if (!body) return bad(res, 'Write a reply.');
     await q('INSERT INTO support_replies (request_id, from_admin, body) VALUES ($1, false, $2)', [r.id, body]); await q(`UPDATE support_requests SET status = 'received', updated_at = now() WHERE id = $1`, [r.id]); ok(res); }));
   app.get('/api/admin/support', wrap(async (req, res) => { if (!(await needAdmin(req, res))) return;
-    const rs = (await q(`SELECT s.id, s.ref, s.topic, s.body, s.status, s.complaint, s.outcome, s.created_at, s.updated_at, (s.screenshot IS NOT NULL) AS has_shot, u.username FROM support_requests s LEFT JOIN users u ON u.id = s.user_id ORDER BY (s.status = 'answered' OR s.status = 'closed'), s.updated_at DESC LIMIT 100`)).rows;
+    const rs = (await q(`SELECT s.id, s.ref, s.topic, s.body, s.status, s.complaint, s.outcome, s.priority, s.created_at, s.updated_at, (s.screenshot IS NOT NULL) AS has_shot, u.username FROM support_requests s LEFT JOIN users u ON u.id = s.user_id ORDER BY (s.status = 'answered' OR s.status = 'closed'), s.priority DESC, s.updated_at DESC LIMIT 100`)).rows;
     for (const r of rs) r.replies = (await q('SELECT from_admin, body, ts FROM support_replies WHERE request_id = $1 ORDER BY ts', [r.id])).rows;
     ok(res, { requests: rs }); }));
   app.get('/api/admin/support/:id/screenshot', wrap(async (req, res) => { if (!(await needAdmin(req, res))) return; const r = (await q('SELECT screenshot FROM support_requests WHERE id = $1', [req.params.id])).rows[0];

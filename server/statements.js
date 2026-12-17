@@ -350,4 +350,4 @@ function mount(app, d){
   }));
 }
 const wrap2 = (d, fn) => d.wrap(fn);
-module.exports = { metrics, lotsAt, memberMetrics, pdfSafe, money, fmt, mount, build, generate, lastPeriods, events, stateAt, dietz };
+module.exports = { SECTOR, metrics, lotsAt, memberMetrics, pdfSafe, money, fmt, mount, build, generate, lastPeriods, events, stateAt, dietz };

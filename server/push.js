@@ -1,6 +1,7 @@
 /* Web push: approval requests and other alerts reach phones even when the app is closed.
    VAPID keys come from env vars, or are generated once and stored in the database. */
 const webpush = require('web-push');
+const cats = require('./notifcats'), records = require('./records');
 let publicKey = null, ready = false, mailer = null;
 /* Emails for some of these (approval requests) are handled by notices.js. */
 function setMailer(fn){ mailer = fn; }
@@ -25,26 +26,79 @@ function inQuiet(q, tz){
   if (!q || !q.on) return false; const a = toMin(q.start), b = toMin(q.end), n = minutesNow(tz); if (a == null || b == null || n == null) return false;
   return a <= b ? n >= a && n < b : n >= a || n < b;
 }
-/* kind: 'approvals' | 'votes' | 'social'. Approvals ignore quiet hours unless the user chose otherwise. */
-function allowed(profile, kind, gid){
-  const n = (profile && profile.notif) || {};
-  if (n[kind] === false) return false;
-  if (gid && (n.mutedGroups || []).includes(gid)) return false;
-  if (kind === 'approvals' && n.approvalsInQuiet !== false) return true;
-  return !inQuiet(n.quiet, n.tz);
+/* Item 183: what to do with a push for this member: 'send', 'hold' (quiet hours; sent later as one summary) or 'skip'.
+   The member's category choice (Push, Email, Both, Off) and per-group choice (All, Email only, Mute) decide.
+   Copy requests and account messages ignore group mutes; copy requests ignore quiet hours unless the member chose otherwise. */
+function decide(profile, kind, gid){
+  const n = (profile && profile.notif) || {}, cat = cats.KIND_CAT[kind];
+  if (cat){ const ch = cats.chOf(n, null); if (!cats.wantsPush(ch, cat)) return 'skip'; }
+  else if (n[kind] === false) return 'skip';
+  if (gid && !['approvals', 'account'].includes(cat) && cats.groupMode(n, gid) !== 'all') return 'skip';
+  if (cat === 'account') return 'send';
+  if (cat === 'approvals' && n.approvalsInQuiet !== false) return 'send';
+  return inQuiet(n.quiet, n.tz) ? 'hold' : 'send';
 }
+function allowed(profile, kind, gid){ return decide(profile, kind, gid) === 'send'; }
 
-async function send(pool, pids, payload){
-  if (!ready || !pids.length) return 0;
-  const ids = [...new Set(pids.filter(p => p && p.startsWith('u_')).map(p => p.slice(2)))]; if (!ids.length) return 0;
-  const subs = await pool.query('SELECT endpoint, sub FROM push_subs WHERE user_id = ANY($1)', [ids]);
-  let n = 0;
+/* Item 173: chat-style bundling. Several posts in one group before the member opens Pocket become one
+   notification ("3 new posts in Tech Club"), replacing the last one (same tag). */
+const bundles = new Map();
+async function bundled(pool, ids, payload){
+  const out = new Map(), now = Date.now();
+  for (const id of ids){
+    const k = id + '|' + payload.tag, b = bundles.get(k);
+    const n = b && now - b.ts < 30 * 60000 ? b.n + 1 : 1;
+    bundles.set(k, { n, ts: now });
+    out.set(id, n > 1 ? Object.assign({}, payload, { title: `${n} new posts in ${payload.bundle}`, body: payload.body }) : payload);
+  }
+  if (bundles.size > 5000) for (const [k, v] of bundles) if (now - v.ts > 30 * 60000) bundles.delete(k);
+  return out;
+}
+/* The member opened the group: start counting again. */
+function resetBundle(userId, tag){ bundles.delete(String(userId).replace(/^u_/, '') + '|' + tag); }
+/* kind (optional): checks each member's settings first; without it the push always goes (security, admin alerts). */
+async function send(pool, pids, payload, kind){
+  if (!ready || !pids || !pids.length) return 0;
+  let ids = [...new Set(pids.filter(p => p && p.startsWith('u_')).map(p => p.slice(2)))]; if (!ids.length) return 0;
+  if (kind){
+    const profs = (await pool.query('SELECT id, data FROM doc_profiles WHERE id = ANY($1)', [ids.map(i => 'u_' + i)])).rows, by = Object.fromEntries(profs.map(r => [r.id.slice(2), r.data]));
+    const keep = [];
+    for (const id of ids){ const v = decide(by[id], kind, payload && payload.gid);
+      if (v === 'send') keep.push(id);
+      else if (v === 'hold') await pool.query('INSERT INTO push_held (user_id, payload) VALUES ($1, $2)', [id, JSON.stringify(payload)]).catch(() => {}); }
+    ids = keep; if (!ids.length) return 0;
+  }
+  if (payload && payload.bundle){
+    const per = await bundled(pool, ids, payload); let total = 0;
+    for (const [id, p] of per){ const q = Object.assign({}, p); delete q.bundle; total += await send(pool, ['u_' + id], q); }
+    return total;
+  }
+  const subs = await pool.query('SELECT endpoint, sub, user_id FROM push_subs WHERE user_id = ANY($1)', [ids]);
+  let n = 0; const sent = new Set();
   await Promise.all(subs.rows.map(async row => {
-    try { await webpush.sendNotification(row.sub, JSON.stringify(payload), { TTL: 1800 }); n++; }
+    try { await webpush.sendNotification(row.sub, JSON.stringify(payload), { TTL: 1800 }); n++; sent.add(row.user_id); }
     catch (e){ if (e.statusCode === 404 || e.statusCode === 410) await pool.query('DELETE FROM push_subs WHERE endpoint = $1', [row.endpoint]).catch(() => {}); }
   }));
+  records.notif([...sent], 'push', kind || null, payload && payload.title);
   return n;
 }
+
+/* Quiet hours: pushes that waited go out as one summary once quiet hours end (item 183). */
+async function flushHeld(pool){
+  if (!ready) return;
+  const users = (await pool.query('SELECT DISTINCT user_id FROM push_held')).rows.map(r => r.user_id);
+  for (const id of users){
+    const p = (await pool.query('SELECT data FROM doc_profiles WHERE id = $1', ['u_' + id])).rows[0], n = ((p && p.data) || {}).notif || {};
+    if (inQuiet(n.quiet, n.tz)) continue;
+    const rows = (await pool.query('DELETE FROM push_held WHERE user_id = $1 RETURNING payload', [id])).rows.map(r => r.payload);
+    if (!rows.length) continue;
+    const one = rows.length === 1 ? rows[0] : { title: `${rows.length} notifications while quiet hours were on`, body: rows.slice(0, 3).map(r => r.title).join(' · ') + (rows.length > 3 ? ' and more' : ''), url: '/#/notifications', tag: 'quiet-summary' };
+    await send(pool, ['u_' + id], one);
+  }
+  await pool.query(`DELETE FROM push_held WHERE created_at < now() - interval '2 days'`).catch(() => {});
+}
+async function migrate(pool){ await pool.query(`CREATE TABLE IF NOT EXISTS push_held (id bigserial PRIMARY KEY, user_id text NOT NULL, payload jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`); }
+function startFlush(pool){ setInterval(() => flushHeld(pool).catch(e => console.error('quiet hours', e.message)), 2 * 60000); }
 
 /* Turn committed changes into notifications. */
 async function fromChanges(pool, changes){
@@ -81,9 +135,7 @@ async function fromChanges(pool, changes){
   }
   for (const o of out){
     if (mailer && o.c){ try { await mailer(o, o.c); } catch (e){} }
-    const keep = [];
-    for (const pid of o.pids){ if (!pid || !pid.startsWith('u_')) continue; if (allowed(await prof(pid), o.kind, o.gid)) keep.push(pid); }
-    await send(pool, keep, o.payload);
+    await send(pool, o.pids.filter(p => p && p.startsWith('u_')), Object.assign({ gid: o.gid || null }, o.payload), o.kind);
   }
 }
-module.exports = { init, send, fromChanges, allowed, setMailer, get publicKey(){ return publicKey; } };
+module.exports = { _bundled: bundled, resetBundle, init, send, fromChanges, allowed, decide, migrate, flushHeld, startFlush, inQuiet, setMailer, get publicKey(){ return publicKey; } };

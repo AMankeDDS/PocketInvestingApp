@@ -20,6 +20,7 @@ async function migrate(q){
   await q(`CREATE TABLE IF NOT EXISTS real_orders (id text PRIMARY KEY, user_id text NOT NULL, alpaca_order_id text, sym text NOT NULL, side text NOT NULL, qty numeric, notional numeric, status text NOT NULL, filled_qty numeric, filled_avg_price numeric, source text NOT NULL DEFAULT 'personal', ref text, message text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`);
   await q(`CREATE INDEX IF NOT EXISTS real_orders_user ON real_orders (user_id, created_at DESC)`);
   await q(`ALTER TABLE real_orders ADD COLUMN IF NOT EXISTS order_type text, ADD COLUMN IF NOT EXISTS limit_price numeric, ADD COLUMN IF NOT EXISTS tif text`);
+  await q(`ALTER TABLE real_orders ADD COLUMN IF NOT EXISTS audience text`); /* item 216: who sees the post about this trade */
   await q(`CREATE TABLE IF NOT EXISTS real_transfers (id text PRIMARY KEY, user_id text NOT NULL, direction text NOT NULL, amount numeric NOT NULL, status text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`);
   await q(`CREATE TABLE IF NOT EXISTS instant_credits (id text PRIMARY KEY, user_id text NOT NULL, transfer_id text NOT NULL, journal_id text, amount numeric NOT NULL, status text NOT NULL, repay_journal_id text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`);
   /* Alpaca Connect: the member's own token (encrypted with APP_SECRET), what it allows, and one-time sign-in states */
@@ -371,6 +372,7 @@ function mount(app, d){
     if (qty != null) o.qty = String(qty); else o.notional = notional.toFixed(2);
     await q('INSERT INTO real_orders (id, user_id, sym, side, qty, notional, status, source, ref) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [id, x.u.id, sym, side, qty, notional, 'sending', String(req.body.source || 'personal').slice(0, 20), req.body.ref ? String(req.body.ref).slice(0, 60) : null]);
     if (limit) await q('UPDATE real_orders SET order_type = $2, limit_price = $3, tif = $4 WHERE id = $1', [id, 'limit', lp, tif]);
+    if (['public', 'followers', 'private'].includes(req.body.audience)) await q('UPDATE real_orders SET audience = $2 WHERE id = $1', [id, req.body.audience]);
     try {
       const r = await alpaca.createOrder(x.a.alpaca_id, o);
       await q('UPDATE real_orders SET alpaca_order_id = $1, status = $2, filled_qty = $3, filled_avg_price = $4, updated_at = now() WHERE id = $5', [r.id, r.status || 'new', r.filled_qty || 0, r.filled_avg_price || null, id]);

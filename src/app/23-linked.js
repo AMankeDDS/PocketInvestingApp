@@ -58,7 +58,7 @@ function linkedSection(opts){
     return `<${tag} class="row"${link ? ` href="#/stock/${encodeURIComponent(h.sym)}"` : ''}><div class="grow"><div class="sym">${esc(h.sym)}</div>
       <div class="small muted">${h.parts.length > 1 ? h.parts.map(p => `${p[0]}: ${h.kind === 'crypto' ? unitsOf(p[1], 'crypto', h.sym) : shs(p[1])}`).join(' · ') : `${unitsOf(h.qty, h.kind, h.sym)} in ${h.parts[0][0]}`}</div></div><div class="r"><div class="num">${h.value ? usd(h.value) : '—'}</div>${h.parts.length > 1 ? `<div class="small muted">${unitsOf(h.qty, h.kind, h.sym)}</div>` : ''}</div></${tag}>`; };
   return `${head}<section class="block"><header><h2>${withAlp ? 'Your accounts' : 'Other brokerages'}</h2><span class="small muted">${withAlp ? 'Only you can see linked accounts' : 'Only you can see these'}</span></header><div class="list">${cards}</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="lnkadd">${A.length ? 'Link another brokerage' : 'Link a brokerage'}</button></div></section>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="lnkadd">${A.length ? 'Link another brokerage' : 'Link a brokerage'}</button></div></section>${A.length ? '' : partnerCards('linking')}
     ${holdings.length && (A.length || withAlp) ? `<section class="block"><header><h2>All your holdings</h2></header><div class="list">${holdings.map(hrow).join('')}</div></section>` : ''}`;
 }
 /* Settings, Account tab: linked brokerages with disconnect. */
@@ -77,7 +77,7 @@ function vLinkedDone(){
   if (ui.linkedDone.error) return head + `<div class="panel" style="padding:20px;max-width:640px"><p>${esc(ui.linkedDone.error)}</p><button class="btn" data-act="lnkadd">Try again</button></div>`;
   const C = ui.linked.connections;
   return head + `<div class="panel" style="padding:20px;max-width:640px">${C.length ? `<h2 style="margin-top:0">Connected</h2><div class="list">${C.map(c => `<div class="row"><div class="grow"><b>${esc(c.broker || 'Brokerage')}</b><div class="small muted">${c.accounts.length} account${c.accounts.length === 1 ? '' : 's'}</div></div>${linkedTag(c)}</div>`).join('')}</div>
-    <p class="small muted">${C.some(c => !c.trading) ? 'View only means Pocket can show your holdings but your brokerage doesn\'t let apps place trades. ' : ''}Only you can see your linked accounts.</p><a class="btn" href="#/portfolio" data-act="lnkdone">Go to Portfolio</a>`
+    <p class="small muted">${C.some(c => !c.trading) ? 'View only means Pocket can show your holdings but your brokerage doesn\'t let apps place trades. ' : ''}Only you see your linked balances. Your holdings, as percentages, follow your Privacy settings.</p><p><a class="btn ember" href="#/check/fresh">See your free portfolio check</a></p><a class="btn" href="#/portfolio" data-act="lnkdone">Go to Portfolio</a>`
     : `<p>Nothing was linked. You can try again any time.</p><button class="btn" data-act="lnkadd">Link a brokerage</button>`}</div>`;
 }
 /* Item 144: every account that can appear on the order screen, with what it can do. */
@@ -96,6 +96,8 @@ function rememberTradeAccount(id){ try { localStorage.setItem('pi_last_acct', id
 function pickTradeAccount(sym, side, want){
   const T = tradeAccounts().filter(a => a.canTrade); if (!T.length) return null;
   if (want && T.some(a => a.id === want)) return want;
+  /* Without Pro, open on the account that trades free (item 155). */
+  if (!Store.isPro() && T.some(a => a.alpaca)) return 'alpaca';
   const P = (ui.linked && ui.linked.prefs) || {}, pref = P.defaultAcct && P.defaultAcct !== 'last' && T.some(a => a.id === P.defaultAcct) ? P.defaultAcct : lastTradeAccount();
   const qty = a => +(((a.positions || []).find(p => p.sym === sym) || {}).qty || 0);
   if (side === 'sell' && sym){ const H = T.filter(a => qty(a) > 0); if (H.length) return (H.find(a => a.id === pref) || H.sort((x, y) => qty(y) - qty(x))[0]).id; }
@@ -130,7 +132,7 @@ function linkedAct(el, ev, busy){
     case 'lnkadd': return busy(async () => { const r = await Store.real.linkConnect(); ui.linkedDone = null; location.href = r.url; });
     case 'lnkre': return busy(async () => { const r = await Store.real.linkConnect({ reconnect: id }); ui.linkedDone = null; location.href = r.url; });
     case 'lnksync': return busy(async () => { ui.linked = await Store.real.linkSync(); toast('Refreshed.'); render(); });
-    case 'lnktrade': return rTradeSheet(undefined, 'buy', 'snap:' + id);
+    case 'lnktrade': if (!Store.isPro()) return proSheet(() => rTradeSheet(undefined, 'buy', 'snap:' + id), 'linked'); return rTradeSheet(undefined, 'buy', 'snap:' + id);
     case 'lnkdis': return linkedDisconnectSheet(id);
     case 'lnkdisgo': return busy(async () => { await Store.real.linkDisconnect(id); closeModal(); toast('Disconnected.'); loadLinked(true); });
     case 'lnkdone': ui.linkedDone = null; location.hash = '#/portfolio'; return;

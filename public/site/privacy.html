@@ -121,6 +121,22 @@ header.top .brand{ white-space:nowrap; flex-shrink:0; margin-right:12px }
 .founder blockquote{ margin:0 }
 .founder blockquote p{ font:500 clamp(20px, 2.4vw, 26px)/1.45 var(--f-head); color:var(--ink); margin:0 }
 .founder figcaption{ margin-top:18px; color:var(--muted); font-size:16px }
+
+/* batch 7 */
+section.trust{ border-top:1px solid var(--line); padding:26px 0 } .trust ul{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(4, 1fr); gap:20px }
+.trust li b{ display:block; font:600 16px var(--f-head); color:var(--ink) } .trust li span{ color:var(--muted); font-size:14.5px }
+@media (max-width:860px){ .trust ul{ grid-template-columns:1fr 1fr } } @media (max-width:480px){ .trust ul{ grid-template-columns:1fr } }
+.howstep img{ aspect-ratio:585/1266 }
+.shots{ display:grid; grid-template-columns:repeat(3, 1fr); gap:22px; margin-top:44px }
+.shots figure{ margin:0 } .shots img{ width:100%; height:auto; border-radius:18px; border:1px solid var(--line); display:block; aspect-ratio:585/1000; object-fit:cover; object-position:top; box-shadow:0 20px 40px -30px rgba(20,33,61,.45) }
+.shots figcaption{ margin-top:14px; color:var(--muted); font-size:15.5px } .shots figcaption b{ display:block; color:var(--ink); font:600 18px var(--f-head); margin-bottom:4px }
+@media (max-width:860px){ .shots{ grid-template-columns:1fr; max-width:420px } }
+ul.minis{ list-style:none; padding:0; margin:40px 0 0; display:grid; grid-template-columns:repeat(4, 1fr); gap:24px }
+ul.minis li{ border-top:2px solid var(--ink); padding-top:14px; color:var(--muted); font-size:15px } ul.minis b{ display:block; color:var(--ink); font:600 17px var(--f-head); margin-bottom:4px }
+@media (max-width:860px){ ul.minis{ grid-template-columns:1fr 1fr } } @media (max-width:520px){ ul.minis{ grid-template-columns:1fr } }
+.learnrow{ display:grid; grid-template-columns:1.2fr .8fr; gap:56px; align-items:center } .learnrow img{ width:min(300px, 100%); height:auto; justify-self:center; box-shadow:0 20px 40px -30px rgba(20,33,61,.45); border-radius:18px; border:1px solid var(--line); aspect-ratio:585/1000; object-fit:cover; object-position:top }
+@media (max-width:860px){ .learnrow{ grid-template-columns:1fr; gap:28px } }
+@media (max-width:600px){ .howgrid, .shots{ display:flex; overflow-x:auto; scroll-snap-type:x mandatory; gap:14px; max-width:none; padding-bottom:8px; -webkit-overflow-scrolling:touch } .howstep, .shots figure{ flex:0 0 80%; scroll-snap-align:start } .howstep img{ aspect-ratio:585/1000 } .learnrow img{ width:min(260px, 100%) } }
 </style><style>
 .footlinks{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 0 4px;font-size:14px}.footlinks a{color:inherit;opacity:.85}
 .page{max-width:820px;margin:0 auto;padding:36px 20px 56px}.page h1{font-family:var(--f-head);font-size:clamp(30px,5vw,42px);margin:0 0 10px}.page h2{font-family:var(--f-head);margin:32px 0 10px;font-size:22px}
@@ -131,9 +147,9 @@ header.top .brand{ white-space:nowrap; flex-shrink:0; margin-right:12px }
 details.q{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin:10px 0}details.q summary{cursor:pointer;font-weight:600}
 </style></head><body><header class="top"><div class="wrap">
   <a class="brand" href="/" aria-label="Pocket Investing home"><img src="/icons/icon-192.png" alt="">Pocket Investing</a>
-  <nav class="links" aria-label="Sections"><a href="#how-it-works">How it works</a><a href="/#ways" class="mid-hide">Ways to invest</a><a href="/#clubs">Clubs</a><a href="/#leaders">Creators</a><a href="/#control" class="mid-hide">Safety</a><a href="/#pricing">Pricing</a><a href="/#faq">FAQ</a><a href="https://app.pocketinvesting.com">Sign in</a></nav>
+  <nav class="links" aria-label="Sections"><a href="/site/features.html">Features</a><a href="#how-it-works" class="mid-hide">How it works</a><a href="/#clubs">Groups &amp; clubs</a><a href="/#pro" class="mid-hide">Pro tools</a><a href="/#control">Safety</a><a href="/#pricing">Pricing</a><a href="/site/help/">Help</a><a href="https://app.pocketinvesting.com">Sign in</a></nav>
   <a class="btn secondary" href="https://demo.pocketinvesting.com">Try the demo</a>
-  <a class="btn primary" href="/#invite"><span class="long">Request an invite</span><span class="short">Get an invite</span></a>
+  <a class="btn primary" href="/#invite"><span class="long">Request early access</span><span class="short">Early access</span></a>
 </div></header><main class="page"><style>.only-real{border-left:3px solid var(--line);padding-left:14px}.only-real>h2:first-child{margin-top:24px}.only-practice{border-left:3px solid var(--line);padding-left:14px}.legal-note{font-size:14px;color:var(--muted)}</style><h1>Privacy Policy</h1><p class="lead">Effective December 11, 2026</p>
 <p>This policy explains what information Pocket Investing, Inc. ("Pocket", "we") collects, how we use and share it, and the choices you have. It covers all Pocket websites and apps. We don't sell your information, and we don't show ads.</p>
 
@@ -143,12 +159,19 @@ details.q{background:var(--surface);border:1px solid var(--line);border-radius:1
 <li><b>Two-step sign-in:</b> the secret for your authenticator app, stored encrypted, and backup codes, stored hashed.</li>
 <li><b>Profile and preferences:</b> photo (stored in two sizes, with location data removed), bio, investing style, interests, goals, watchlists, price alerts, saved posts, notification and email settings.</li>
 <li><b>What you post and do:</b> posts, comments, mentions, reactions, group activity, votes, weekly outlook answers, copy settings and approvals, and reports you send.</li>
+<li><b>Trade journal and strategies:</b> notes you write in your trade journal and your extra practice portfolios. Only you see them unless you share a note as a post.</li>
+<li><b>Household:</b> if you join a household with another member, they see what you choose to share (nothing, your account totals, or totals and holdings). You can change it or end the household any time.</li>
+<li><b>Predictions:</b> price calls you post are public, with how they were scored.</li>
+<li><b>Group documents:</b> files your group's officers upload to its document vault. Full members of the group can open them.</li>
+<li><b>Partner links:</b> when you tap a partner brokerage's link, we record that you tapped it, and whether you later link an account at that brokerage, to count referrals. The partner may use its own cookies and tracking under its own privacy policy. Pocket may be paid when you open an account with a partner.</li>
+<li><b>Values filters:</b> the categories of companies you choose to leave out. Only you see them.</li>
 <li><b>Support and feedback:</b> messages, screenshots you attach, check-in answers and survey replies.</li>
 <li><b>Invites and referrals:</b> the invite code you used, who invited you, and whether a qualifying referral deposit settled.</li>
 <li><b>Applications:</b> if you apply to be a Founding Leader, your name, email, social handles and the details you give us.</li></ul>
 <section class="only-real">
 <p><b>From your brokerage, when you connect it (real-money accounts)</b></p>
 <ul><li>Your account number, account status, balances, buying power, holdings, and the orders placed through Pocket, plus their status and fills.</li>
+<li>Your account's past buys and sells (up to about two years), so Money tools can show realized gains, tax lots and possible wash sales across your accounts. Only you see them.</li>
 <li>An access token that lets Pocket read your account and place the trades you direct. We store it encrypted and delete it when you disconnect.</li>
 <li>We don't receive your brokerage password, Social Security number, bank account numbers or identity documents. Your broker collects those directly.</li>
 <li>If you connect a brokerage through a connection partner (for example SnapTrade), that partner passes us the same kinds of account information, and you sign in with your broker on their secure page.</li></ul>
@@ -172,7 +195,9 @@ details.q{background:var(--surface);border:1px solid var(--line);border-radius:1
 <h2>What other members see</h2>
 <ul><li>Your name, username, photo, bio, badges, posts, comments, group memberships and activity in groups you belong to.</li>
 <li>Your practice portfolio returns, if you're on the practice site.</li>
-<li>Your real-money balance and holdings are private by default. Leaders you copy can't see them. If we offer a way to share real results, it will be your choice.</li>
+<li>Your trades, unless you choose otherwise. By default trades are Public: members see the stock and whether you bought or sold, plus the shares and price on the practice site, or the trade's size as a percentage of your portfolio on the real-money site. You can make any trade Followers only or Only me, change what posts show, or change your default in Settings, Privacy.</li>
+<li>Your holdings, as percentages of your portfolio, unless you choose otherwise. They're Public by default, and you can make them Followers only or Only me. On the real-money site they combine your Alpaca account and, if you allow it, your linked brokerage accounts. Members who copy you and members of groups you lead can always see them.</li>
+<li>Never your real-money balance, dollar amounts or share counts.</li>
 <li>Not your email, survey answers, credits, activity times, blocks or reports. Reports are anonymous.</li></ul>
 
 <h2>Who we share it with</h2>
@@ -194,7 +219,8 @@ details.q{background:var(--surface);border:1px solid var(--line);border-radius:1
 <li>When you delete your account, we remove your profile, posts and activity, and your brokerage connection.</li>
 <li>We keep what the law requires, such as records of trades placed through Pocket, for as long as the law requires.</li>
 <li>Copies in database backups are overwritten on a rolling schedule.</li>
-<li>Security logs are kept for a limited time to protect accounts.</li></ul>
+<li>Security logs are kept for a limited time to protect accounts.</li>
+<li>A log of the notifications we send you (the kind and the title, not the device) is kept for about 13 months, and earlier versions of posts and comments that were edited or deleted are kept for up to 3 years, so there's a record if a dispute or a question about something said on Pocket ever comes up.</li></ul>
 
 <h2>Your choices</h2>
 <ul><li><b>Get a copy:</b> download what Pocket keeps about your account any time from Settings, Download my data.</li>
@@ -213,9 +239,9 @@ details.q{background:var(--surface);border:1px solid var(--line);border-radius:1
 <h2>Changes and contact</h2>
 <p>If we make a material change to this policy, we'll tell you in the app or by email before it takes effect. Questions or requests: email <a href="mailto:support@pocketinvesting.com">support@pocketinvesting.com</a>, or write to Pocket Investing, Inc. at <span data-co-addr-inline>the mailing address shown at the bottom of this page</span>.</p>
 </main><footer><div class="wrap">
-  <div class="row"><a class="brand" href="/"><img src="/icons/icon-192.png" alt="">Pocket Investing</a><span><a href="https://demo.pocketinvesting.com">Try the demo</a> &nbsp; <a href="/#invite">Request an invite</a> &nbsp; <a href="https://app.pocketinvesting.com">Beta sign in</a></span></div>
-  <nav class="footlinks" aria-label="Site"><a href="/site/pricing.html">Pricing</a> <a href="/site/faq.html">FAQ</a> <a href="/site/about.html">About</a> <a href="/site/contact.html">Contact</a> <a href="/site/security.html">Security</a> <a href="/site/disclosures.html">Disclosures</a> <a href="/site/guidelines.html">Community guidelines</a> <a href="/status">Status</a> <a href="/site/privacy.html">Privacy</a> <a href="/site/terms.html">Terms</a></nav>
-  <p class="legal">Pocket Investing is in beta, and beta accounts use practice money only. Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Brokerage services for real-money accounts will be provided by Alpaca Securities LLC, member FINRA/SIPC. Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
+  <div class="row"><a class="brand" href="/"><img src="/icons/icon-192.png" alt="">Pocket Investing</a><span><a href="https://demo.pocketinvesting.com">Try the demo</a> &nbsp; <a href="/#invite">Request early access</a> &nbsp; <a href="https://app.pocketinvesting.com">Sign in</a></span></div>
+  <nav class="footlinks" aria-label="Site"><a href="/site/features.html">Features</a> <a href="/site/pricing.html">Pricing</a> <a href="/site/help/">Help</a> <a href="/site/help/clubs.html">Club handbook</a> <a href="/site/faq.html">FAQ</a> <a href="/site/about.html">About</a> <a href="/site/contact.html">Contact</a> <a href="/site/security.html">Security</a> <a href="/site/disclosures.html">Disclosures</a> <a href="/site/guidelines.html">Community guidelines</a> <a href="/status">Status</a> <a href="/site/privacy.html">Privacy</a> <a href="/site/terms.html">Terms</a></nav>
+  <p class="legal">Brokerage services for real-money accounts are provided by Alpaca Securities LLC, member FINRA/SIPC. Real-money accounts are opening to early-access members first; practice accounts use simulated money. Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
   <p class="legal">© 2026 Pocket Investing, Inc.<span data-co-addr></span></p>
 </div></footer>
 <script>fetch('/api/site').then(r => r.ok ? r.json() : {}).then(s => { const a = s.company && s.company.address; if (a){ document.querySelectorAll('[data-co-addr]').forEach(e => { e.textContent = ' · ' + a; }); document.querySelectorAll('[data-co-addr-inline]').forEach(e => { e.textContent = a; }); } }).catch(() => {});</script></body></html>

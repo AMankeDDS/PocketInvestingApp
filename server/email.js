@@ -28,10 +28,12 @@ async function migrate(q){
 const SECURITY_KINDS = new Set(['verify', 'reset', 'change-old', 'change-new', 'security', 'unlock-request', 'unlock', 'test']);
 /* Notices a member chose to get (each has its own switch and one-click unsubscribe). They're about the member's
    own account, so they don't need the postal address that promotional email does. */
-const NOTICE_KINDS = { approvals: 'approval request', alerts: 'price alert', support: 'support reply', votes: 'vote reminder', mentions: 'mention', setup: 'account setup reminder' };
+const NOTICE_KINDS = { reminders: 'earnings reminder and insider trade', digest: 'news digest', approvals: 'approval request', alerts: 'price alert', support: 'support reply', votes: 'group vote', mentions: 'mention and reply', setup: 'account setup reminder', social: 'follower and join request', chat: 'group post', follows: 'investor activity', product: 'Pocket news and partner offer', billing: 'billing', account: 'account' };
 /* Sent because someone asked (an invite request, an invite) or to the Pocket team itself. No switch, no address needed. */
 const TRANSACTIONAL = new Set(['invite-request', 'invite', 'summary', 'leader-apply']);
-const needsAddress = kind => !SECURITY_KINDS.has(kind) && !NOTICE_KINDS[kind] && !TRANSACTIONAL.has(kind);
+/* Billing and account messages always reach the member (item 183): no unsubscribe link, and the email setting can't turn them off. */
+const ALWAYS_KINDS = new Set(['billing', 'account']);
+const needsAddress = kind => kind === 'product' || !SECURITY_KINDS.has(kind) && !NOTICE_KINDS[kind] && !TRANSACTIONAL.has(kind);
 function layout({ heading, lines = [], button = null, after = [], security = true, unsub = null }){
   const addr = config.company.address;
   const footerText = `${config.company.name}${addr ? ', ' + addr : ''}\nPocket Investing will never ask for your password or a two-step code by email.\nQuestions? Reply to this email or write to ${config.email.replyTo.replace(/.*<|>.*/g, '')}.`
@@ -58,10 +60,10 @@ function create(d){
   const link = (path) => config.appUrl + path;
 
   /* Queue an email. kind: verify, reset, change-old, change-new, security, unlock-request, unlock, or an optional kind. */
-  async function queue(userId, to, kind, subject, t, headers){
+  async function queue(userId, to, kind, subject, t, headers, force){
     if (!validEmail(to)) return null;
     if (needsAddress(kind) && !config.company.address) return null; /* promotional email needs a postal address */
-    if (!SECURITY_KINDS.has(kind) && !TRANSACTIONAL.has(kind)){
+    if (!SECURITY_KINDS.has(kind) && !TRANSACTIONAL.has(kind) && !ALWAYS_KINDS.has(kind) && !force){
       const pref = userId ? (await q('SELECT email_prefs FROM users WHERE id = $1', [userId])).rows[0] : null;
       if (pref && pref.email_prefs && pref.email_prefs[kind] === false) return null;
     }
@@ -145,20 +147,22 @@ function create(d){
   const sig = async (userId, kind) => crypto.createHmac('sha256', await key()).update(userId + ':' + kind).digest('base64url').slice(0, 22);
   async function unsubToken(userId, kind){ return Buffer.from(String(userId)).toString('base64url') + '.' + kind + '.' + await sig(userId, kind); }
   async function readUnsub(token){
-    const [u, kind, s] = String(token || '').split('.'); if (!u || !NOTICE_KINDS[kind] || !s) return null;
+    const [u, kind, s] = String(token || '').split('.'); if (!u || !NOTICE_KINDS[kind] || ALWAYS_KINDS.has(kind) || !s) return null;
     let userId; try { userId = Buffer.from(u, 'base64url').toString(); } catch (e){ return null; }
     const want = await sig(userId, kind); if (want.length !== s.length || !crypto.timingSafeEqual(Buffer.from(want), Buffer.from(s))) return null;
     return { userId, kind, label: NOTICE_KINDS[kind] };
   }
   /* An email a member asked for: approvals, price alerts, support replies, vote reminders, mentions. Only to a confirmed address. */
-  async function notice(userId, kind, subject, lines, button){
+  async function notice(userId, kind, subject, lines, button, opt = {}){
     if (!NOTICE_KINDS[kind]) throw new Error('unknown notice kind ' + kind);
     const u = (await q('SELECT email, email_verified_at, display_name, email_prefs FROM users WHERE id = $1', [userId])).rows[0];
-    if (!u || !u.email || !u.email_verified_at || (u.email_prefs || {})[kind] === false) return null;
+    if (!u || !u.email || !u.email_verified_at || (!ALWAYS_KINDS.has(kind) && !opt.force && (u.email_prefs || {})[kind] === false) || (kind === 'product' && (u.email_prefs || {}).product !== true)) return null;
+    require('./records').notif([userId], 'email', kind, subject);
+    if (ALWAYS_KINDS.has(kind)) return queue(userId, u.email, kind, subject, layout({ heading: subject, lines: [`Hi ${u.display_name || 'there'},`, ...lines], button, security: false, unsub: null }));
     const t = await unsubToken(userId, kind), url = link('/#/unsub/' + t);
     return queue(userId, u.email, kind, subject, layout({ heading: subject, lines: [`Hi ${u.display_name || 'there'},`, ...lines], button, security: false,
       unsub: { label: NOTICE_KINDS[kind], url, manage: link('/#/settings/notifications') } }),
-      { 'List-Unsubscribe': `<${link('/api/unsubscribe/' + t)}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' });
+      { 'List-Unsubscribe': `<${link('/api/unsubscribe/' + t)}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }, !!opt.force);
   }
 
   async function status(){
@@ -170,4 +174,4 @@ function create(d){
   return { queue, tick, sendVerify, sendReset, sendSecurity, sendRaw, notice, unsubToken, readUnsub, newToken, useToken, status, link };
 }
 
-module.exports = { migrate, create, validEmail, normEmail, maskEmail, layout, NOTICE_KINDS };
+module.exports = { migrate, create, validEmail, normEmail, maskEmail, layout, NOTICE_KINDS, ALWAYS_KINDS };

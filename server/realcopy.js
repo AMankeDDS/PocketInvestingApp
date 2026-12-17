@@ -5,6 +5,7 @@
 const crypto = require('crypto');
 const alpaca = require('./alpaca');
 const config = require('./config');
+const copyrules = require('./copyrules');
 const Market = require('./market');
 const OPEN = ['QUEUED', 'SENT_TO_CLEARING', 'APPROVAL_PENDING', 'PENDING', 'SUBMITTED'];
 const newId = () => crypto.randomBytes(10).toString('hex');
@@ -22,7 +23,7 @@ function mount(app, d){
   const { q, wrap, ok, bad, needUser, needAdmin, sendTo, push, getSetting } = d;
   const acct = async userId => (await q('SELECT * FROM broker_accounts WHERE user_id = $1', [userId])).rows[0];
   const name = async userId => ((((await q('SELECT data FROM doc_profiles WHERE id = $1', ['u_' + userId])).rows[0]) || {}).data || {}).name || 'Someone';
-  const notify = (userId, payload) => { try { push.send(d.pool, ['u_' + userId], payload); } catch (e){} sendTo(userId, { type: 'real', what: 'copyreq' }); };
+  const notify = (userId, payload) => { try { push.send(d.pool, ['u_' + userId], payload, 'approvals'); } catch (e){} sendTo(userId, { type: 'real', what: 'copyreq' }); };
 
   /* Called by the order sync whenever a real order changes status. */
   d.onOrderUpdate = async (o, status, filledQty, filledPrice) => {
@@ -42,18 +43,24 @@ function mount(app, d){
     if (over){ lEquity = Number(over.equity || 0); lHeldAfter = Number(over.heldAfter || 0); }
     else { const la = await acct(o.user_id); if (!la) return;
       try { lEquity = Number((await alpaca.tradingAccount(la.alpaca_id)).equity || 0); lHeldAfter = Number((((await alpaca.positions(la.alpaca_id)) || []).find(p => p.symbol === o.sym) || {}).qty || 0); } catch (e){} }
+    /* Item 216: the member's own post about the trade, if they share it */
+    try { await require('./tradeposts').realFill({ userId: o.user_id, sym: o.sym, side: o.side, qty, px, equity: lEquity, audience: o.audience }); } catch (e){ console.error('trade post', e.message); }
     /* What share of the leader's account this trade was (buys), or of their position (sells). */
     const fraction = o.side === 'buy' ? Math.min(1, lEquity > 0 ? qty * px / lEquity : 0) : Math.min(1, qty / Math.max(qty, lHeldAfter + qty));
     if (!(fraction > 0)) return;
     const followers = new Map();
-    for (const r of (await q(`SELECT data FROM doc_copies WHERE data->>'to' = $1`, [leaderPid])).rows) { if (!r.data.copyPaused) followers.set(r.data.from, { pct: r.data.copyPct ?? 1, gid: null }); }
+    for (const r of (await q(`SELECT data FROM doc_copies WHERE data->>'to' = $1`, [leaderPid])).rows) { if (!r.data.copyPaused) followers.set(r.data.from, { pct: r.data.copyPct ?? 1, gid: null, rule: r.data }); }
     const groups = (await q(`SELECT id, data FROM doc_groups WHERE data->>'leadPid' = $1`, [leaderPid])).rows;
     for (const g of groups) for (const m of (await q(`SELECT data FROM doc_memberships WHERE data->>'gid' = $1`, [g.id])).rows.map(r => r.data))
-      if (m.pid !== leaderPid && m.role !== 'observer' && !m.copyPaused && !followers.has(m.pid)) followers.set(m.pid, { pct: m.copyPct ?? 1, gid: g.id, mins: Number((g.data.rules || {}).approvalMinutes) || 30 });
+      if (m.pid !== leaderPid && m.role !== 'observer' && !m.copyPaused && !followers.has(m.pid)) followers.set(m.pid, { pct: m.copyPct ?? 1, gid: g.id, mins: Number((g.data.rules || {}).approvalMinutes) || 30, rule: m });
     const lname = await name(o.user_id);
     for (const [pid, f] of followers){
       const uid = pid.replace(/^u_/, ''), fa = await acct(uid), id = newId();
       const base = [id, o.user_id, o.id, uid, f.gid, o.sym, o.side, px, qty];
+      /* Item 197: the follower's copy controls */
+      { const vp = ((await q('SELECT data FROM doc_profiles WHERE id = $1', [pid])).rows[0] || {}).data || {}; /* item 204: values filters, buys only */
+        const vskip = vp.values ? await require('./values').skipReason(vp.values, o.sym, o.side, q) : null; if (vskip){ f.rule = Object.assign({}, f.rule, { __values: vskip }); } }
+      { const skip = (f.rule && f.rule.__values) || await copyrules.skipReason(f.rule, o.sym, q); if (skip){ await q(`INSERT INTO real_copy_requests (id, leader_user, leader_order, follower_user, gid, sym, side, leader_price, leader_qty, fraction, status, reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'skipped',$11)`, [...base, fraction, skip]); continue; } }
       /* No active Alpaca account: use a trade-enabled linked brokerage, if they have one (item 130). */
       /* The follower's default trading account (item 151) when it's a linked one; otherwise Alpaca, then any linked account that can trade. */
       const pref = d.snap && d.snap.on() && d.snap.prefsOf ? await d.snap.prefsOf(uid).catch(() => null) : null;
@@ -61,7 +68,7 @@ function mount(app, d){
       const sa = prefSnap || ((!fa || fa.status !== 'ACTIVE') && d.snap && d.snap.on() ? await d.snap.tradeAccount(uid).catch(() => null) : null);
       if (sa){
         let sug = 0, why = null;
-        if (o.side === 'buy'){ sug = r6(fraction * Number(sa.total || 0) * f.pct / px); if (!(sug > 0)) why = 'No money in the account to copy with'; }
+        if (o.side === 'buy'){ sug = r6(copyrules.cap(f.rule, fraction * Number(sa.total || 0) * f.pct / px, px, 'buy', 6)); if (!(sug > 0)) why = 'No money in the account to copy with'; }
         else { const held = Number(((sa.positions || []).find(p => p.sym === o.sym) || {}).qty || 0); sug = r6(fraction * held * f.pct); if (!(sug > 0)) why = `Doesn't own any ${o.sym} to sell`; }
         if (why){ await q(`INSERT INTO real_copy_requests (id, leader_user, leader_order, follower_user, gid, sym, side, leader_price, leader_qty, fraction, status, reason, account_ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'skipped',$11,$12)`, [...base, fraction, why, 'snap:' + sa.id]); continue; }
         const mins2 = f.gid ? f.mins : 30;
@@ -73,7 +80,7 @@ function mount(app, d){
       if (!fa || fa.status !== 'ACTIVE'){ await q(`INSERT INTO real_copy_requests (id, leader_user, leader_order, follower_user, gid, sym, side, leader_price, leader_qty, fraction, status, reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'skipped',$11)`, [...base, fraction, 'No active brokerage account']); continue; }
       let suggested = 0, reason = null;
       try {
-        if (o.side === 'buy'){ const eq = Number((await alpaca.tradingAccount(fa.alpaca_id)).equity || 0); suggested = r6(fraction * eq * f.pct / px); if (!(suggested > 0)) reason = 'No money in the account to copy with'; }
+        if (o.side === 'buy'){ const eq = Number((await alpaca.tradingAccount(fa.alpaca_id)).equity || 0); suggested = r6(copyrules.cap(f.rule, fraction * eq * f.pct / px, px, 'buy', 6)); if (!(suggested > 0)) reason = 'No money in the account to copy with'; }
         else { const held = Number((((await alpaca.positions(fa.alpaca_id)) || []).find(p => p.symbol === o.sym) || {}).qty || 0); suggested = r6(fraction * held * f.pct); if (!(suggested > 0)) reason = `Doesn't own any ${o.sym} to sell`; }
       } catch (e){ reason = 'Could not read the account: ' + e.message; }
       if (reason){ await q(`INSERT INTO real_copy_requests (id, leader_user, leader_order, follower_user, gid, sym, side, leader_price, leader_qty, fraction, status, reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'skipped',$11)`, [...base, fraction, reason]); continue; }
@@ -105,6 +112,8 @@ function mount(app, d){
     const pick = String(req.body.account || r.account_ref || 'alpaca');
     if (pick.startsWith('snap:')){
       if (!d.snap || !d.snap.on()) return bad(res, "Linked brokerages aren't switched on.");
+      if (!require('./features').isOn('linkedTrading')) return bad(res, 'Trading in linked accounts is paused for now. Pick your Alpaca account instead.');
+      if (d.isPro && !(await d.isPro('u_' + u.id))) return res.status(403).json({ error: 'Trading in linked accounts is part of Pro.', code: 'pro' });
       const qty2 = r6(Number(r.suggested_qty) * (req.body.fraction === 'half' ? 0.5 : 1)); if (!(qty2 > 0)) return bad(res, 'That amount is too small to place.');
       try {
         const o = await d.snap.placeOrder(u.id, pick.slice(5), { sym: r.sym, side: r.side, units: qty2, source: 'copy', ref: r.id, price: Market.price(r.sym) || Number(r.leader_price) });

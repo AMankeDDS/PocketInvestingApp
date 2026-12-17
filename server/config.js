@@ -72,6 +72,9 @@ config.turnstile = { site: String(process.env.TURNSTILE_SITE_KEY || '').trim(), 
 /* Email (Resend). Off until RESEND_API_KEY is set; EMAIL_API_URL is for tests. */
 config.email = { key: String(process.env.RESEND_API_KEY || '').trim(), from: String(process.env.EMAIL_FROM || 'Pocket Investing <no-reply@pocketinvesting.com>').trim(),
   replyTo: String(process.env.EMAIL_REPLY_TO || 'support@pocketinvesting.com').trim(), apiUrl: process.env.EMAIL_API_URL || 'https://api.resend.com/emails', dailyLimit: num(process.env.EMAIL_DAILY_LIMIT, 100) };
+/* Paid plans (items 154, 214). Off until STRIPE_SECRET_KEY is set on this site; STRIPE_API_URL is for tests. */
+config.billing = { secret: String(process.env.STRIPE_SECRET_KEY || '').trim(), webhookSecret: String(process.env.STRIPE_WEBHOOK_SECRET || '').trim(), apiBase: process.env.STRIPE_API_URL || 'https://api.stripe.com' };
+config.billing.on = /^(sk|rk)_(test|live)_/.test(config.billing.secret);
 config.company = { name: 'Pocket Investing, Inc.', address: String(process.env.COMPANY_ADDRESS || '').trim() };
 /* The address used in emailed links. Never taken from the request, so a link can't be pointed at another site. */
 config.appUrl = String(process.env.APP_URL || (MODE === 'live' ? 'https://my.pocketinvesting.com' : config.demoSite ? 'https://demo.pocketinvesting.com' : 'https://app.pocketinvesting.com')).replace(/\/+$/, '');

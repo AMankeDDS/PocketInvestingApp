@@ -54,7 +54,14 @@ TERMS = eff('Terms of Service') + f'''
 <li><b>No guaranteed results.</b> Your price, timing and result can differ from the leader's. A leader may trade before you, sell while you still hold, or stop trading. A leader's past results, real or practice, don't predict yours.</li>
 <li><b>Leaders.</b> Leaders and group Lead Traders can't see your balance or holdings and aren't your advisers. They aren't paid by their followers through Pocket.</li>
 <li><b>Groups and clubs.</b> Group decisions, votes and rules are made by the group's members, not by Pocket. Owners and Admins are responsible for running their group fairly and within these terms. An Owner or Lead Trader may name a stand-in for up to 90 days; if an Owner or Lead Trader is inactive for 30 days, members may vote to replace them, and Pocket may reassign the role if a vote isn't possible.</li>
-<li><b>Club books.</b> Pooled investment club books in Pocket use practice money only. Pocket doesn't hold or pool real money for groups.</li></ul>
+<li><b>Club books.</b> Pooled investment club books in Pocket use practice money only. Pocket doesn't hold or pool real money for groups.</li>
+<li><b>Group documents and templates.</b> Files in a group's document vault are uploaded by the group's officers, who are responsible for them. Pocket's club agreement and policy templates are drafts to start from, not legal advice; have a lawyer licensed in your state review them before your club relies on them.</li></ul>
+
+<h2>Auto-invest, predictions and household</h2>
+<ul><li><b>Auto-invest.</b> Where available, you can set up scheduled buys and a target mix. You choose every stock or fund, amount, schedule and target, and whether rebalancing orders are placed for you or shown to you first. Pocket places the orders you set up as market orders; prices can move before they fill, a buy is skipped if your account doesn't have the cash, and selling to rebalance can create taxable gains. You can pause or delete a plan at any time. Pocket doesn't choose investments for you or tell you what your mix should be.</li>
+<li><b>Predictions.</b> Price calls are members' own opinions, scored on the closing price on the date they chose. They aren't forecasts or advice from Pocket.</li>
+<li><b>Household.</b> A household lets two members see each other's accounts as each chooses to share. Either of you can change what you share or end it at any time.</li>
+<li><b>Lessons.</b> Lessons are general education, not advice about your situation.</li></ul>
 
 <section class="only-practice">
 <h2>Practice money</h2>
@@ -62,7 +69,7 @@ TERMS = eff('Terms of Service') + f'''
 </section>
 
 <h2>Plans, billing and referrals</h2>
-<p>Trading in your own account is free. Pro and Group Pro are optional paid plans, described in the <a href="/site/subscription-terms.html">Subscription terms</a>, which are part of these terms. Referral rewards are covered by the <a href="/site/referral-terms.html">Referral program terms</a>. Pro credits have no cash value.</p>
+<p>Trading in your own account is free. Pro and Group Pro are optional paid plans, described in the <a href="/site/subscription-terms.html">Subscription terms</a>, which are part of these terms. Referral rewards are covered by the <a href="/site/referral-terms.html">Referral program terms</a>. Pro credits have no cash value. <b>Partner brokerages.</b> Pocket may show brokerages you can open an account with. Pocket may be paid when you open an account through those links. Payments don't change the order partners are listed in, and listing a partner isn't a recommendation of it. Partners have their own terms and privacy policies.</p>
 
 <h2>Community rules</h2>
 <p>Follow the <a href="/site/guidelines.html">Community guidelines</a>. In particular, you agree not to:</p>
@@ -119,12 +126,19 @@ PRIVACY = eff('Privacy Policy') + f'''
 <li><b>Two-step sign-in:</b> the secret for your authenticator app, stored encrypted, and backup codes, stored hashed.</li>
 <li><b>Profile and preferences:</b> photo (stored in two sizes, with location data removed), bio, investing style, interests, goals, watchlists, price alerts, saved posts, notification and email settings.</li>
 <li><b>What you post and do:</b> posts, comments, mentions, reactions, group activity, votes, weekly outlook answers, copy settings and approvals, and reports you send.</li>
+<li><b>Trade journal and strategies:</b> notes you write in your trade journal and your extra practice portfolios. Only you see them unless you share a note as a post.</li>
+<li><b>Household:</b> if you join a household with another member, they see what you choose to share (nothing, your account totals, or totals and holdings). You can change it or end the household any time.</li>
+<li><b>Predictions:</b> price calls you post are public, with how they were scored.</li>
+<li><b>Group documents:</b> files your group's officers upload to its document vault. Full members of the group can open them.</li>
+<li><b>Partner links:</b> when you tap a partner brokerage's link, we record that you tapped it, and whether you later link an account at that brokerage, to count referrals. The partner may use its own cookies and tracking under its own privacy policy. Pocket may be paid when you open an account with a partner.</li>
+<li><b>Values filters:</b> the categories of companies you choose to leave out. Only you see them.</li>
 <li><b>Support and feedback:</b> messages, screenshots you attach, check-in answers and survey replies.</li>
 <li><b>Invites and referrals:</b> the invite code you used, who invited you, and whether a qualifying referral deposit settled.</li>
 <li><b>Applications:</b> if you apply to be a Founding Leader, your name, email, social handles and the details you give us.</li></ul>
 <section class="only-real">
 <p><b>From your brokerage, when you connect it (real-money accounts)</b></p>
 <ul><li>Your account number, account status, balances, buying power, holdings, and the orders placed through Pocket, plus their status and fills.</li>
+<li>Your account's past buys and sells (up to about two years), so Money tools can show realized gains, tax lots and possible wash sales across your accounts. Only you see them.</li>
 <li>An access token that lets Pocket read your account and place the trades you direct. We store it encrypted and delete it when you disconnect.</li>
 <li>We don't receive your brokerage password, Social Security number, bank account numbers or identity documents. Your broker collects those directly.</li>
 <li>If you connect a brokerage through a connection partner (for example SnapTrade), that partner passes us the same kinds of account information, and you sign in with your broker on their secure page.</li></ul>
@@ -148,7 +162,9 @@ PRIVACY = eff('Privacy Policy') + f'''
 <h2>What other members see</h2>
 <ul><li>Your name, username, photo, bio, badges, posts, comments, group memberships and activity in groups you belong to.</li>
 <li>Your practice portfolio returns, if you're on the practice site.</li>
-<li>Your real-money balance and holdings are private by default. Leaders you copy can't see them. If we offer a way to share real results, it will be your choice.</li>
+<li>Your trades, unless you choose otherwise. By default trades are Public: members see the stock and whether you bought or sold, plus the shares and price on the practice site, or the trade's size as a percentage of your portfolio on the real-money site. You can make any trade Followers only or Only me, change what posts show, or change your default in Settings, Privacy.</li>
+<li>Your holdings, as percentages of your portfolio, unless you choose otherwise. They're Public by default, and you can make them Followers only or Only me. On the real-money site they combine your Alpaca account and, if you allow it, your linked brokerage accounts. Members who copy you and members of groups you lead can always see them.</li>
+<li>Never your real-money balance, dollar amounts or share counts.</li>
 <li>Not your email, survey answers, credits, activity times, blocks or reports. Reports are anonymous.</li></ul>
 
 <h2>Who we share it with</h2>
@@ -170,7 +186,8 @@ PRIVACY = eff('Privacy Policy') + f'''
 <li>When you delete your account, we remove your profile, posts and activity, and your brokerage connection.</li>
 <li>We keep what the law requires, such as records of trades placed through Pocket, for as long as the law requires.</li>
 <li>Copies in database backups are overwritten on a rolling schedule.</li>
-<li>Security logs are kept for a limited time to protect accounts.</li></ul>
+<li>Security logs are kept for a limited time to protect accounts.</li>
+<li>A log of the notifications we send you (the kind and the title, not the device) is kept for about 13 months, and earlier versions of posts and comments that were edited or deleted are kept for up to 3 years, so there's a record if a dispute or a question about something said on Pocket ever comes up.</li></ul>
 
 <h2>Your choices</h2>
 <ul><li><b>Get a copy:</b> download what Pocket keeps about your account any time from Settings, Download my data.</li>
@@ -192,14 +209,16 @@ PRIVACY = eff('Privacy Policy') + f'''
 
 SUBSCRIPTION = eff('Subscription terms') + f'''
 <p>These terms apply to Pocket Pro and Group Pro and are part of the <a href="/site/terms.html">Terms of Service</a>. Trading in your own account is always free. During the beta, paid plans are free.</p>
-<ul><li><b>Plans and prices:</b> Pro is $9.99 a month or $99 a year on the web; Group Pro is $19.99 per group, per month. Prices in the Apple and Google app stores may be higher. We'll always show you the price before you subscribe.</li>
+<ul><li><b>Plans and prices:</b> Pro is $9.99 a month or $99 a year on the web. Group Pro is priced per group by size: Small (up to 10 full members) $19.99 a month or $199 a year, Club (up to 50) $39.99 a month or $399 a year, and Community (no limit) $79.99 a month or $799 a year. Observers don't count toward a group's size. Prices in the Apple and Google app stores may be higher. We'll always show you the price before you subscribe.</li>
 <li><b>Automatic renewal:</b> plans renew automatically each month or year until you cancel. We charge the payment method on file at each renewal and remind you before an annual renewal.</li>
-<li><b>Cancel any time:</b> in Settings, in two taps. Your plan stays on until the end of the period you paid for. App store subscriptions are managed in your phone's settings.</li>
+<li><b>Cancel any time:</b> from Profile, Plan, Manage billing. Your plan stays on until the end of the period you paid for. App store subscriptions are managed in your phone's settings.</li>
 <li><b>Refunds:</b> when you cancel, you keep your plan until the end of the paid period, and we don't give partial refunds for unused time, except where the law requires. App store purchases follow Apple's and Google's refund policies.</li>
-<li><b>Free trial:</b> new members may get a 14-day free trial. You won't be charged if you cancel before it ends; if you don't cancel, the plan starts and renews as described above.</li>
+<li><b>Free trial:</b> you may get one 14-day free trial of Pro and one of Group Pro. You don't need a payment method to start a trial. If you add one before the trial ends, the plan starts when the trial ends and renews as described above. If you don't, the plan simply ends and you aren't charged. We'll remind you a few days before a trial ends.</li>
 <li><b>Failed payments:</b> Pro renewals have a 5-day grace period and Group Pro a 10-day grace period to update your payment method. A first payment that fails doesn't start a plan.</li>
-<li><b>Founding member offer:</b> members who joined before the full launch get 50% off their first year of Pro or Group Pro, if they subscribe within 90 days of the full launch date.</li>
-<li><b>Group Pro splits:</b> a group's Owner may split the cost with members who opt in, with a minimum share of $3 a month per member. The Owner remains responsible for the full price.</li>
+<li><b>Founding member offer:</b> members who joined before the full launch get 50% off their first year of Pro or Group Pro, if they subscribe within 90 days of the full launch date. The offer applies once to Pro and once to Group Pro.</li>
+<li><b>Changing a group's size:</b> the Owner can move a group to a bigger or smaller size plan any time, as long as the group's full members fit. The difference is prorated.</li>
+<li><b>Gift Pro:</b> you can buy 3, 6 or 12 months of Pro as a one-time payment and receive a code to give. Gift codes don't expire and can be used once. The person who redeems a code gets Pro for that many months, starting when they redeem it, without adding a payment method; it ends on its own unless they choose to subscribe. If they already pay for Pro, the gift's value is credited toward their next Pro bills instead.</li>
+<li><b>Group Pro splits:</b> a group's Owner may split the cost with members who opt in, with a minimum share of $2 a month per member. Each member pays their share with their own payment method, monthly, and each payment is credited against the Owner's next Group Pro bill. The Owner remains responsible for the full price. A member can stop at any time; their share ends at the end of the period they paid for. If the Owner raises the share, current shares end at the end of their period and members are asked to opt in again. Shares also end when the member leaves the group or Group Pro ends.</li>
 <li><b>If a plan ends:</b> you keep everything on the Free plan, including your money, statements, tax documents and club records.</li>
 <li><b>Price changes:</b> we'll tell you before a price change takes effect, and you can cancel before it applies.</li>
 <li><b>Taxes:</b> prices may not include sales tax, which we'll add where required.</li></ul>

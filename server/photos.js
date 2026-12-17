@@ -23,20 +23,22 @@ function mount(app, d){
   const { q, wrap, ok, bad, needUser, needAdmin, db, broadcast } = d;
   const decode = (s, max) => { const m = /^data:image\/(jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(s || '')); if (!m) return null; const b = Buffer.from(m[2], 'base64'); return b.length > 0 && b.length <= max ? { mime: 'image/' + m[1], b } : null; };
   async function target(req, res, u){
-    if (req.body.target === 'group'){ const gid = String(req.body.gid || ''); const m = (await q(`SELECT data FROM doc_memberships WHERE id = $1`, [gid + '__u_' + u.id])).rows[0];
-      if (!m || !['owner', 'admin'].includes(m.data.role)){ bad(res, 'Only the Owner or an Admin can change the group photo.'); return null; } return { key: 'g_' + gid, col: 'groups', id: gid }; }
+    if (req.body.target === 'group' || req.body.target === 'banner'){ const gid = String(req.body.gid || ''); const m = (await q(`SELECT data FROM doc_memberships WHERE id = $1`, [gid + '__u_' + u.id])).rows[0];
+      if (!m || !['owner', 'admin'].includes(m.data.role)){ bad(res, 'Only the Owner or an Admin can change the group ' + (req.body.target === 'banner' ? 'banner.' : 'photo.')); return null; }
+      /* item 208: a wide banner image for the group page */
+      return req.body.target === 'banner' ? { key: 'gb_' + gid, col: 'groups', id: gid, field: 'bannerV', big: 700 * 1024, small: 120 * 1024 } : { key: 'g_' + gid, col: 'groups', id: gid }; }
     return { key: 'u_' + u.id, col: 'profiles', id: 'u_' + u.id };
   }
-  const bump = async (t, v) => { const { changes } = await db.withTx(async tx => { if (await tx.get(t.col, t.id)) await tx.update(t.col, t.id, { photoV: v }); }); broadcast(changes); };
+  const bump = async (t, v) => { const { changes } = await db.withTx(async tx => { if (await tx.get(t.col, t.id)) await tx.update(t.col, t.id, { [t.field || 'photoV']: v }); }); broadcast(changes); };
   app.post('/api/photo', uploadLimit, wrap(async (req, res) => { const u = await needUser(req, res); if (!u) return; if (u.acting_admin) return bad(res, "You can't change photos while acting as a test account.");
     const t = await target(req, res, u); if (!t) return;
-    const big = cleanImage(decode(req.body.big, 400 * 1024)), small = cleanImage(decode(req.body.small, 60 * 1024)); if (!big || !small) return bad(res, "That image couldn't be used. Try a JPEG or PNG photo.");
+    const big = cleanImage(decode(req.body.big, t.big || 400 * 1024)), small = cleanImage(decode(req.body.small, t.small || 60 * 1024)); if (!big || !small) return bad(res, "That image couldn't be used. Try a JPEG or PNG photo.");
     await q(`INSERT INTO photos (key, big, small, mime, updated_at) VALUES ($1, $2, $3, $4, now()) ON CONFLICT (key) DO UPDATE SET big = EXCLUDED.big, small = EXCLUDED.small, mime = EXCLUDED.mime, updated_at = now()`, [t.key, big.b, small.b, big.mime]);
     await bump(t, Date.now()); ok(res); }));
   app.post('/api/photo/remove', wrap(async (req, res) => { const u = await needUser(req, res); if (!u) return; const t = await target(req, res, u); if (!t) return;
     await q('DELETE FROM photos WHERE key = $1', [t.key]); await bump(t, null); ok(res); }));
   app.post('/api/admin/photo-remove', wrap(async (req, res) => { const u = await needAdmin(req, res); if (!u) return; const key = String(req.body.key || '');
-    await q('DELETE FROM photos WHERE key = $1', [key]); await bump(key.startsWith('g_') ? { col: 'groups', id: key.slice(2) } : { col: 'profiles', id: key }, null); ok(res); }));
+    await q('DELETE FROM photos WHERE key = $1', [key]); await bump(key.startsWith('gb_') ? { col: 'groups', id: key.slice(3), field: 'bannerV' } : key.startsWith('g_') ? { col: 'groups', id: key.slice(2) } : { col: 'profiles', id: key }, null); ok(res); }));
   app.get('/api/photo/:key', wrap(async (req, res) => {
     const r = (await q(`SELECT ${req.query.s === 'big' ? 'big' : 'small'} AS b, mime FROM photos WHERE key = $1`, [String(req.params.key)])).rows[0];
     if (!r) return res.status(404).end();

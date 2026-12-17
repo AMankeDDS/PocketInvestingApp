@@ -23,7 +23,7 @@ async function onDeposit(userId, amount){
   await q('INSERT INTO referrals (referred_user, referrer_user, status, amount, reason) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING', [userId, by, status, amount, reason]);
   if (status !== 'rewarded') return;
   const { changes } = await db.withTx(async tx => { const p = await tx.get('profiles', 'u_' + by); if (p) await tx.update('profiles', 'u_' + by, { proCreditMonths: (p.proCreditMonths || 0) + 3, referralsRewarded: (p.referralsRewarded || 0) + 1 }); }); D.broadcast(changes);
-  D.push.send(db.pool, ['u_' + by], { title: 'You earned 3 months of Pro', body: 'A friend you invited opened their account. Thanks for spreading the word.', url: '/#/u/u_' + by, tag: 'ref-' + userId }).catch(() => {});
+  D.push.send(db.pool, ['u_' + by], { title: 'You earned 3 months of Pro', body: 'A friend you invited opened their account. Thanks for spreading the word.', url: '/#/u/u_' + by, tag: 'ref-' + userId }, 'social').catch(() => {});
 }
 function mount(app, d){
   D = d; const { q, wrap, ok, bad, needUser, needAdmin } = d;

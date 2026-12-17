@@ -37,7 +37,7 @@ function marketStatusLine(){
 function exploreMarket(){
   const D = exploreData(), sectorOf = s => (D.industries[s] || {}).sector || SECTOR[s] || null;
   const live = s => !Store.site.realPrices || Market.isReal(s);
-  const uni = Market.LIST.map(t => t.s).filter(s => !SMALL_CAPS.has(s) && !(Market.ETFS_UI || []).includes(s) && !INDEXES.some(i => i[0] === s) && Market.price(s) >= 5 && live(s)); /* the movers and On Pocket lists show stocks priced $5 and up */
+  const uni = Market.LIST.map(t => t.s).filter(s => !SMALL_CAPS.has(s) && !(Market.ETFS_UI || []).includes(s) && !INDEXES.some(i => i[0] === s) && Market.price(s) >= 5 && live(s) && !(Store.signedIn && valuesHidden(s))); /* the movers and On Pocket lists show stocks priced $5 and up */
   const chg = s => Market.dayChange(s), sec = (key, title, inner, extra = '') => inner ? `<section class="block" id="ex-${key}"><header style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>${title}</h2>${extra}</header>${inner}</section>` : '';
   /* market at a glance */
   const idx = INDEXES.filter(([s]) => Market.MAP[s]);
@@ -57,12 +57,16 @@ function exploreMarket(){
       return `<button class="panel" data-act="exsector" data-k="${esc(k)}" aria-pressed="${fs === k}" style="padding:12px 14px;text-align:left;cursor:pointer;border:${fs === k ? '2px solid var(--blue)' : '1px solid var(--line)'};background:color-mix(in srgb, ${a >= 0 ? 'var(--gain)' : 'var(--loss)'} ${Math.round(8 + t * 22)}%, var(--surface))"><b style="display:block">${esc(k)}</b><span class="num ${sgn(a)}">${pct(a)}</span> <span class="small muted">${typeof n === 'string' ? n : n + ' stocks'}</span></button>`; }).join('')}</div><p class="hint" style="margin:8px 0 0">${byFund ? 'Each sector\'s move today, measured by its sector fund (for example XLK for Technology). Tap one to filter the movers.' : 'Average move of the stocks Pocket tracks in each sector, based on SEC industry codes. Tap one to filter the movers.'}</p>` : '';
   /* on Pocket */
   const day = Date.now() - 86400000, week = Date.now() - 7 * 86400000, cnt = arr => Object.entries(arr.reduce((m, s) => (m[s] = (m[s] || 0) + 1, m), {})).filter(([s]) => Market.MAP[s]).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const floor = arr => arr.filter(([s]) => Market.price(s) >= 5);
+  const floor = arr => arr.filter(([s]) => Market.price(s) >= 5 && !(Store.signedIn && valuesHidden(s)));
   const bought = cnt(Store.all('trades').filter(t => t.ts > day && t.side === 'buy' && !t.copyOf).map(t => t.sym));
   const watched = cnt(Store.all('profiles').flatMap(p => p.watchlist || []));
   const talked = cnt(Store.all('posts').filter(p => p.ts > week).flatMap(p => [...new Set(((p.text || '').match(/\$([A-Z]{1,5})\b/g) || []).map(x => x.slice(1)))]));
   const col = (title, rows, unit) => { rows = floor(rows); return `<div class="panel" style="padding:14px 16px"><b>${title}</b>${rows.length ? `<div class="plainlist">${rows.map(([s, n]) => `<a class="prow" href="#/stock/${s}"><b class="sym" style="flex:1">${s}</b><span class="small muted">${n} ${unit}${n === 1 ? '' : 's'}</span></a>`).join('')}</div>` : '<p class="small muted" style="margin:8px 0 0">Nothing yet.</p>'}</div>`; };
-  const onPocket = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${col('Bought most today', bought, 'buy')}${col('Most watched', watched, 'watcher')}${col('Most discussed this week', talked, 'post')}</div>`;
+  /* item 191: trending across all members this week, counted by distinct members (3 or more), method shown */
+  const TR = trendingLists(), tr = k => TR ? TR[k].map(x => [x.sym, x.n]) : [];
+  const onPocket = TR && (TR.bought.length || TR.watched.length || TR.discussed.length) ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${col('Bought by the most members', tr('bought'), 'member')}${col('Most watched', tr('watched'), 'member')}${col('Most discussed', tr('discussed'), 'member')}</div>
+    <details style="margin-top:8px"><summary class="small muted">How this is counted</summary><p class="small muted">The past 7 days across all of Pocket. Bought: members who bought it (each counted once; trades set to Only me, leagues and challenges left out). Watched: members with it on their watchlist. Discussed: members who mentioned it with $ in a public post. A stock shows only when at least ${TR.min} members count. These are counts of activity, not recommendations.</p></details>`
+    : `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${col('Bought most today', bought, 'buy')}${col('Most watched', watched, 'watcher')}${col('Most discussed this week', talked, 'post')}</div>`;
   /* related to what you own */
   const R = D.related; let related = '';
   if (Store.signedIn && R){
@@ -81,11 +85,12 @@ function exploreMarket(){
   return `${sec('market', 'Market at a glance', glance)}
     ${sec('movers', "Today's movers", movers, '<span class="small muted">Biggest moves today, not recommendations. Stocks priced $5 and up.</span>')}
     ${sec('sectors', 'Sectors today', tiles)}
-    ${sec('onpocket', 'On Pocket', onPocket, '<span class="small muted">Stocks priced $5 and up</span>')}
+    ${sec('onpocket', 'Trending on Pocket', onPocket, '<span class="small muted">This week · stocks priced $5 and up</span>')}
     ${related ? sec('related', 'Related to what you own', related) : ''}
     ${sec('earnings', 'Earnings this week', earnings)}
     ${sec('outlook', 'Pocket outlook', exploreOutlook())}
     ${sec('events', 'Coming up', events, '<span class="small muted">Launches, conferences and other dates to know</span>')}
-    <div id="ex-news-wrap">${newsSyms.length ? newsSection('Market news', newsSyms, (ui.exAll || {}).news ? 15 : 5, { id: 'ex-news', more: 'news' }) : ''}</div>
+    ${famousSection()}
+    <div id="ex-news-wrap">${newsSyms.length || (Store.signedIn && Store.get('profiles', Store.myPid)) ? exploreNews(newsSyms) : ''}</div>
     <p class="hint" style="margin-top:22px">${Store.site.realPrices ? 'Prices from the market.' : 'Prices are simulated.'} For information only, not investment advice.</p>`;
 }

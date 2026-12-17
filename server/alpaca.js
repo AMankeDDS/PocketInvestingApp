@@ -118,6 +118,16 @@ const A = Object.assign({}, B, {
   getAccount: async id => { const t = await tok(id); if (!t) return B.getAccount(id); const r = await tradingCall('GET', '/v2/account', null, t, id); return { id: r.id, status: r.status, account_number: r.account_number }; },
   tradingAccount: async id => { const t = await tok(id); return t ? tradingCall('GET', '/v2/account', null, t, id) : B.tradingAccount(id); },
   positions: async id => { const t = await tok(id); return t ? tradingCall('GET', '/v2/positions', null, t, id) : B.positions(id); },
+  /* Item 184: daily account value and profit or loss over the last year (deposits and withdrawals don't count as gains) */
+  /* Batch 5: the account's fills (buys and sells), newest pages first, up to 1,000. */
+  fills: async (id, after) => { const t = await tok(id), out = []; let pt = null;
+    for (let i = 0; i < 10; i++){
+      const qs = '?page_size=100&direction=desc' + (after ? '&after=' + encodeURIComponent(after) : '') + (pt ? '&page_token=' + encodeURIComponent(pt) : '');
+      const list = t ? await tradingCall('GET', '/v2/account/activities/FILL' + qs, null, t, id) : await call('GET', '/v1/accounts/activities/FILL' + qs + '&account_id=' + encodeURIComponent(id));
+      if (!Array.isArray(list) || !list.length) break; out.push(...list); if (list.length < 100) break; pt = list[list.length - 1].id;
+    }
+    return out; },
+  portfolioHistory: async id => { const t = await tok(id), qs = '?period=1A&timeframe=1D'; return t ? tradingCall('GET', '/v2/account/portfolio/history' + qs, null, t, id) : call('GET', `/v1/trading/accounts/${id}/account/portfolio/history` + qs); },
   createOrder: async (id, o) => { const t = await tok(id); return t ? tradingCall('POST', '/v2/orders', o, t, id) : B.createOrder(id, o); },
   getOrder: async (id, orderId) => { const t = await tok(id); return t ? tradingCall('GET', `/v2/orders/${orderId}`, null, t, id) : B.getOrder(id, orderId); },
   listOrders: async (id, status = 'all', limit = 50) => { const t = await tok(id); return t ? tradingCall('GET', `/v2/orders?status=${status}&limit=${limit}&direction=desc`, null, t, id) : B.listOrders(id, status, limit); },

@@ -72,11 +72,32 @@ async function act(el, ev){ /* eslint-disable-line */
     case 'pushtest': return busy(async () => { const r = await Store.http('POST', '/api/push/test'); toast(r.sent ? 'Test sent. It should arrive in a few seconds.' : 'No devices are set up for alerts yet.'); });
     case 'savenotif': return busy(async () => {
       const c = id => { const e = document.getElementById(id); return e ? e.checked : true; };
-      const muted = Store.myGroups().filter(g => !c('n-g-' + g.id)).map(g => g.id);
-      await Store.setNotifPrefs({ weeklyRecap: $('#n-wr') ? c('n-wr') : true, approvals: c('n-ap'), votes: c('n-vo'), social: c('n-so'), news: $('#n-nw') ? c('n-nw') : false, approvalsInQuiet: c('n-aq'), mutedGroups: muted, quiet: { on: c('n-qon'), start: $('#n-qs').value, end: $('#n-qe').value }, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-      if ($('#e-ap')) { await Store.http('POST', '/api/email/prefs', { approvals: c('e-ap'), alerts: c('e-al'), support: c('e-su'), votes: c('e-vo'), mentions: c('e-me'), recap: c('e-re'), ...($('#e-se') ? { setup: c('e-se') } : {}) }); if (Store.refreshMe) await Store.refreshMe(); }
+      /* Item 183: every category's choice. Ones not shown on this site keep their current value. */
+      const ch = notifChoices((Store.get('profiles', Store.myPid) || {}).notif); $$('[data-nch]').forEach(seg => { const on = seg.querySelector('button.on'); if (on) ch[seg.dataset.nch] = on.dataset.k; });
+      const groupMode = {}; $$('[data-gmode]').forEach(sel => { if (sel.value !== 'all') groupMode[sel.dataset.gmode] = sel.value; });
+      await Store.setNotifPrefs({ ch, groupMode, approvalsInQuiet: c('n-aq'), quiet: { on: c('n-qon'), start: $('#n-qs').value, end: $('#n-qe').value }, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      if (Store.refreshMe) await Store.refreshMe();
       toast('Notification settings saved.');
     });
+    case 'adm-bill-save': return busy(async () => { const v = id => document.getElementById(id).value, P = {}; ['proMonth','proYear','smallMonth','smallYear','clubMonth','clubYear','communityMonth','communityYear'].forEach(k => P[k] = Number(v('bp-' + k)));
+      await Store.http('POST', '/api/admin/billing/settings', { prices: P, trialDays: Number(v('bs-trial')), grace: { pro: Number(v('bs-gp')), group: Number(v('bs-gg')) }, founding: { on: document.getElementById('bs-fon').checked, ends: v('bs-fend') || null, joinedBefore: v('bs-fjoin') || null } });
+      ui.abill = null; if (Store.refreshMe) await Store.refreshMe(); toast('Billing settings saved.'); render(); });
+    case 'adm-bill-comp': return busy(async () => { const g = el.dataset.g === '1'; await Store.http('POST', '/api/admin/billing/comp', g ? { gid: document.getElementById('bc-g').value, on: el.dataset.k === '1' } : { username: document.getElementById('bc-u').value, on: el.dataset.k === '1' }); ui.abill = null; toast('Saved.'); render(); });
+    case 'adm-bill-endbeta': return busy(async () => { if (!confirm(el.dataset.k === 'group' ? 'End free beta Group Pro for every beta group? They stop taking new members until the Owner subscribes.' : 'End free beta Pro for every beta member? Full memberships become Observer seats and copying stops until they subscribe.')) return;
+      const code = prompt('Enter the 6-digit code from your authenticator app.'); if (!code) return; await Store.http('POST', '/api/admin/billing/end-beta', { kind: el.dataset.k, code }); ui.abill = null; toast('Done.'); render(); });
+    case 'adm-bill-test': return busy(async () => { const r = await Store.http('POST', '/api/admin/billing/test', { op: el.dataset.op, id: el.dataset.id }); ui.abill = null; toast(r.note + (r.status ? ' Status: ' + r.status.replace('_', ' ') + '.' : '')); render(); });
+    case 'adm-pt-save': return busy(async () => { const partners = document.getElementById('pt-l').value.split('\n').map(l => l.split('|').map(x => x.trim())).filter(x => x[0])
+        .map(([name, url, blurb, offer, offerEnds, tr, disclosure]) => ({ name, url, blurb, offer, offerEnds, tradable: /^y/i.test(tr || ''), disclosure }));
+      await Store.http('POST', '/api/admin/partners', { partners }); ui.apart = await Store.http('GET', '/api/admin/partners'); toast('Saved.'); render(); });
+    case 'adm-cr-save': return busy(async () => { const rates = {}; document.getElementById('cr-l').value.split('\n').map(l => l.split(',').map(x => x.trim())).filter(x => x[0] && x[1]).forEach(([k, p, ...n]) => { rates[k] = { pct: Number(p), note: n.join(', ') }; });
+      ui.acr = await Store.http('POST', '/api/admin/cash-rates', { rates }); toast('Saved.'); render(); });
+    case 'adm-fam-save': return busy(async () => { const filers = document.getElementById('fm-l').value.split('\n').map(l => l.split(',').map(x => x.trim())).filter(x => x[0]).map(([cik, name, person]) => ({ cik, name, person }));
+      const r = await Store.http('POST', '/api/admin/famous/filers', { filers }); ui.afam = { filers: r.filers }; ui.famous = null; toast('Saved.'); render(); });
+    case 'adm-fam-refresh': return busy(async () => { toast('Fetching filings from SEC EDGAR…'); const r = await Store.http('POST', '/api/admin/famous/refresh', {}); ui.afam = Object.assign(ui.afam || {}, { results: r.results }); ui.famous = null; ui.famousOne = {}; render(); });
+    case 'adm-bill-sync': return busy(async () => { await Store.http('POST', '/api/admin/billing/sync-sub', { id: el.dataset.id }); ui.abill = null; toast('Refreshed.'); render(); });
+    case 'adm-feat': return busy(async () => { ui.aguard = Object.assign(ui.aguard || {}, await Store.http('POST', '/api/admin/feature', { key: el.dataset.k, on: el.dataset.v === 'pro' ? 'pro' : el.dataset.v === '1' })); toast('Saved. Everyone gets the change right away.'); render(); });
+    case 'adm-disc': return busy(async () => { ui.aguard = Object.assign(ui.aguard || {}, await Store.http('POST', '/api/admin/disclosure', { key: el.dataset.k, text: document.getElementById('dc-' + el.dataset.k).value })); if (Store.refreshMe) await Store.refreshMe(); toast('Disclosure saved.'); render(); });
+    case 'adm-ret': return busy(async () => { ui.aguard = Object.assign(ui.aguard || {}, await Store.http('POST', '/api/admin/retention', { notifDays: Number(document.getElementById('rt-n').value), contentYears: Number(document.getElementById('rt-c').value) })); toast('Saved.'); render(); });
     case 'adm-spend': return busy(async () => { const m = document.getElementById('ms-m').value, amt = Number(document.getElementById('ms-a').value); await Store.http('POST', '/api/admin/metrics/adspend', { month: m, amount: amt }); ui.ametrics = null; toast('Ad spend saved.'); render(); });
     case 'adm-utm': { const s = (document.getElementById('mu-s').value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, ''); if (!s){ toast('Name the source first, like instagram.'); return; }
       const link = location.origin + '/?utm_source=' + s + '&utm_medium=' + (document.getElementById('mu-p').checked ? 'paid' : 'referral') + '&utm_campaign=beta'; document.getElementById('mu-l').value = link; try { navigator.clipboard.writeText(link); toast('Link copied.'); } catch(e){} return; }
@@ -155,9 +176,9 @@ async function act(el, ev){ /* eslint-disable-line */
     case 'decline': return busy(async () => { await Store.decline(id); toast('Declined. Nothing changed in your account.'); });
     case 'like': return busy(() => Store.toggleLike(id));
     case 'comments': ui.openComments.has(id) ? ui.openComments.delete(id) : ui.openComments.add(id); return render();
-    case 'comment': return busy(async () => { const k = 'c:' + id; await Store.comment(id, ui.drafts[k], mentionsFor(k, ui.drafts[k])); ui.drafts[k] = ''; clearMentions(k); });
-    case 'post': return busy(async () => { await Store.post(ui.drafts.feed, null, mentionsFor('feed', ui.drafts.feed)); ui.drafts.feed = ''; clearMentions('feed'); toast('Posted.'); });
-    case 'gpost': return busy(async () => { const k = 'g:' + el.dataset.gid; await Store.post(ui.drafts[k], el.dataset.gid, mentionsFor(k, ui.drafts[k])); ui.drafts[k] = ''; clearMentions(k); });
+    case 'comment': return busy(async () => { const k = 'c:' + id; const r = await Store.comment(id, ui.drafts[k], mentionsFor(k, ui.drafts[k])); ui.drafts[k] = ''; clearMentions(k); if (r && r.flagged) toast(FLAG_NOTE); });
+    case 'post': return busy(async () => { const r = await Store.post(ui.drafts.feed, null, mentionsFor('feed', ui.drafts.feed)); ui.drafts.feed = ''; clearMentions('feed'); toast(r && r.flagged ? FLAG_NOTE : 'Posted.'); });
+    case 'gpost': return busy(async () => { const k = 'g:' + el.dataset.gid; const r = await Store.post(ui.drafts[k], el.dataset.gid, mentionsFor(k, ui.drafts[k]), { channel: curChannel(Store.get('groups', el.dataset.gid)) || null }); ui.drafts[k] = ''; clearMentions(k); if (r && r.flagged) toast(FLAG_NOTE); });
     case 'ftab': ev.preventDefault(); ui.feedTab = el.dataset.k; return render();
     case 'span': ui.chartSpan = el.dataset.k; ui.ichSel = {}; return render();
     case 'pfspan': ui.pfSpan = el.dataset.k; ui.ichSel = {}; return render();
@@ -167,9 +188,9 @@ async function act(el, ev){ /* eslint-disable-line */
     case 'follow': return busy(() => Store.follow(id));
     case 'unfollow': return busy(() => Store.unfollow(id));
     case 'join': if (!Store.isPro() || (!Store.membership(id) && Store.rulesOf(Store.get('groups', id)).rulesText)) return joinSheet(id); return busy(async () => { await Store.join(id, 'member', { code: ui.inviteFor === id ? ui.inviteCode : undefined, by: ui.inviteFor === id ? ui.inviteBy : undefined }); toast('You joined as a member. Group trades will ask for your approval.'); });
-    case 'upgrade': return upgradeSheet();
+    case 'upgrade': return upgradeSheet(null, el.dataset.k || undefined);
     case 'cancelpro': return busy(async () => { if (!confirm('Cancel Pro? Group memberships become observer and copying stops.')) return; await Store.cancelPro(); toast('Pro cancelled. You are on the free plan.'); });
-    case 'copyonce': { const o = el.dataset.gid ? { gid: el.dataset.gid } : { pid: id }; if (!Store.isPro()) return upgradeSheet(() => copyOnceSheet(o)); return copyOnceSheet(o); }
+    case 'copyonce': { const o = el.dataset.gid ? { gid: el.dataset.gid } : { pid: id }; if (!Store.isPro() && Store.site.realMoney) return upgradeSheet(() => copyOnceSheet(o), 'copyonce'); return copyOnceSheet(o); }
     case 'cbsetup': return busy(async () => { const gid = el.dataset.gid; ui.club[gid] = await Store.http('POST', `/api/club/${gid}/setup`, { startDate: document.getElementById('cb-d').value, dues: document.getElementById('cb-u').value }); ui.club[gid].canEdit = true; toast('Club books started.'); render(); });
     case 'cbentry': return clubEntrySheet(el.dataset.gid, el.dataset.k);
     case 'taxup': return taxUploadSheet(el.dataset.gid);
@@ -197,7 +218,7 @@ async function act(el, ev){ /* eslint-disable-line */
     case 'meetstart': return busy(async () => { await Store.meetingStatus({ id, status: 'live' }); toast('Meeting started.'); });
     case 'meetend': if (!confirm('End the meeting? You can still edit the minutes afterwards.')) return; return busy(async () => { const t = document.getElementById('mm-t'); await Store.meetingStatus({ id, status: 'ended', minutes: t ? t.value : undefined }); toast('Meeting ended.'); });
     case 'meetsave': return busy(async () => { await Store.meetingStatus({ id, minutes: document.getElementById('mm-t').value }); toast('Minutes saved.'); });
-    case 'meetnote': return busy(async () => { await Store.meetingNote(id, document.getElementById('mn-t').value); });
+    case 'meetnote': return busy(async () => { const t = document.getElementById('mn-t').value; await Store.meetingNote(id, t, mentionsFor('mn-t', t)); clearMentions('mn-t'); });
     case 'recurring': if (!Store.get('profiles', Store.myPid)) return authSheet('signup'); return recurringSheet(el.dataset.k);
     case 'recpause': return busy(async () => { await Store.pauseRecurring(el.dataset.k, el.dataset.v === '1'); });
     case 'recdel': if (!confirm('Stop this recurring investment?')) return; return busy(async () => { await Store.deleteRecurring(el.dataset.k); toast('Stopped.'); });
@@ -209,7 +230,7 @@ async function act(el, ev){ /* eslint-disable-line */
     case 'cbyrrev': { const note = prompt('Anything to note from your review? (optional)'); if (note === null) return; return busy(async () => { const gid = el.dataset.gid; ui.club[gid] = await Store.http('POST', `/api/club/${gid}/review-year`, { year: el.dataset.k, note }); toast('Thanks. The review is recorded.'); render(); }); }
     case 'cblogall': ui.clubLogAll = true; return render();
     case 'cbyear': ui.clubYear = el.dataset.k; return render();
-    case 'copy': if (!Store.isPro()) return upgradeSheet(() => Store.copyInvestor(id).then(() => toast(`You copy ${Store.displayName(id)}. Their trades will ask for your approval.`))); return busy(async () => { await Store.copyInvestor(id); toast(`You copy ${Store.displayName(id)}. Their trades will ask for your approval.`); });
+    case 'copy': if (!Store.isPro() && Store.site.realMoney) return upgradeSheet(() => Store.copyInvestor(id).then(() => toast(`You copy ${Store.displayName(id)}. Their trades will ask for your approval.`)), 'copy'); return busy(async () => { await Store.copyInvestor(id); toast(`You copy ${Store.displayName(id)}. Their trades will ask for your approval.`); });
     case 'uncopy': return busy(async () => { await Store.stopCopying(id); toast('Stopped copying.'); });
     case 'report': return reportSheet(id);
     case 'resolvereport': return busy(async () => { await Store.resolveReport(id); toast('Marked as reviewed.'); });

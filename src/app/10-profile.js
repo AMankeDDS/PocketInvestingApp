@@ -12,6 +12,7 @@ function trackRecord(kind, id){
   const S = statsFor(kind, id);
   if (!S) return '<section class="block"><header><h2>Track record</h2></header><div class="panel loading" style="min-height:120px">Loading…</div></section>';
   if (S.none) return '';
+  if (S.limited) return limitedRecord(kind, id, S);
   const heldTxt = S.avgHoldDays != null ? Math.round(S.avgHoldDays) + ' days' : S.openPositionAgeDays != null ? 'Still holding (' + Math.round(S.openPositionAgeDays) + ' days so far)' : '—';
   const period = S.sinceStart ? (kind === 'group' ? 'Since the group started' : 'Since they started') : 'Past year';
   const mo = S.monthly.map(m => { const v = m.ret, bg = v == null ? 'var(--surface-2)' : v >= 0 ? `color-mix(in srgb, var(--gain) ${Math.min(45, 8 + Math.abs(v) * 400)}%, var(--surface))` : `color-mix(in srgb, var(--loss) ${Math.min(45, 8 + Math.abs(v) * 400)}%, var(--surface))`;
@@ -98,13 +99,16 @@ function vProfile(pid){
       <div style="display:flex;gap:18px;flex-wrap:wrap" class="small"><span><b class="num">${followers}</b> followers</span><span><b class="num">${following}</b> following</span><span><b class="num">${Store.copiersOf(pid).length}</b> copying</span>${Store.site.realMoney ? '' : `<span class="num ${sgn(ret)}"><b>${pct(ret)}</b> all time</span>`}</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${!self && Store.signedIn && !Store.isDemo(pid) ? `<span style="order:9;display:flex;gap:12px;align-items:center">${(Store.get('profiles', pid) || {}).photoV ? `<button class="linkbtn small" data-act="reportphoto" data-id="${pid}">Report photo</button>` : ''}<button class="linkbtn small" data-act="reportsheet" data-k="member" data-id="${pid}">Report member</button><button class="linkbtn small" data-act="${iBlocked(pid) ? 'unblock' : 'block'}" data-id="${pid}">${iBlocked(pid) ? 'Unblock' : 'Block'}</button></span>` : ''}${!self && (Store.get('profiles', pid) || {}).blockedYou ? '<span class="small muted">You can\'t interact with this member.</span>' : ''}${self ? (Store.canWrite ? `<button class="btn ghost sm" data-act="bio">Edit bio</button> <button class="btn ghost sm" data-act="featuredbadges">Badges</button> <button class="btn ghost sm" data-act="photo" data-k="me">${(Store.get('profiles', pid) || {}).photoV ? 'Change photo' : 'Add photo'}</button>` : '') : (Store.canWrite && Store.get('profiles', Store.myPid) ? `<button class="btn sm ${f ? 'ghost' : ''}" data-act="${f ? 'unfollow' : 'follow'}" data-id="${pid}">${f ? 'Following' : 'Follow'}</button>
       <button class="btn sm ${Store.isCopying(pid) ? 'ghost' : 'ember'}" data-act="${Store.isCopying(pid) ? 'uncopy' : 'copy'}" data-id="${pid}">${Store.isCopying(pid) ? 'Stop copying' : 'Copy trades'}</button>
-      <button class="btn sm ghost" data-act="copyonce" data-id="${pid}" ${Store.site.realMoney ? 'hidden' : ''}>Copy their portfolio</button>` : '')}</div></div>
+      <button class="btn sm ghost" data-act="copyonce" data-id="${pid}" ${Store.site.realMoney ? 'hidden' : ''}>Copy their portfolio</button>
+      ${Store.site.realMoney ? '' : `<button class="btn sm ghost" data-act="compare" data-id="${pid}">Compare</button>`}` : '')}</div></div>
   ${!self && Store.isCopying(pid) ? `<div class="banner ember" style="margin-top:16px">You copy ${esc(Store.displayName(pid))}. Each of their trades sends you an approval request sized to your capital.</div>` : ''}
-  ${Store.site.realMoney ? '<section class="block"><header><h2>Track record</h2></header><div class="panel empty">Track record starts with your first real trade.</div></section>' : trackRecord('investor', pid)}
+  ${Store.site.realMoney ? '<section class="block"><header><h2>Track record</h2></header><div class="panel empty">Track record starts with your first real trade.</div></section>' + realHoldingsHTML(pid) : trackRecord('investor', pid) + whatIfHTML(pid) + hiddenHoldingsHTML(pid, pf)}
+  ${predictionsForProfile(pid)}
   ${self && !Store.site.demoSite ? leaderCard(pid) + referralCard() : ''}
   ${outlookRecordCard(pid)}
   ${self ? `<section class="block"><header><h2>Settings</h2></header><div class="list">
     ${Store.signedIn && !Store.viewing ? SETTINGS_TABS.map(([k, l, d]) => `<a class="row" href="#/settings/${k}"><div class="grow"><b>${l}</b><div class="small muted">${d}</div></div><span class="muted" aria-hidden="true">›</span></a>`).join('') : ''}
+    ${Store.username && (myPrivacy().webProfile !== false) ? `<a class="row" href="/@${esc(Store.username)}" target="_blank" rel="noopener"><div class="grow"><b>Your public page</b><div class="small muted">${esc(location.host)}/@${esc(Store.username)}: share it anywhere. Shows only what you've made Public.</div></div><span class="muted" aria-hidden="true">↗</span></a>` : ''}
     <a class="row" href="#/help"><div class="grow"><b>Help</b><div class="small muted">Quick answers, investing terms, and how to reach us</div></div><span class="muted" aria-hidden="true">›</span></a>
     ${Store.signedIn && !Store.viewing ? `<div class="row"><div class="grow"><b>Signed in as ${esc(Store.username || '')}</b></div><button class="btn sm ghost" data-act="signout">Sign out</button></div>` : ''}
     <div class="row"><div class="grow small muted" data-version>${esc(versionLabel())}</div></div>
@@ -122,7 +126,7 @@ function vProfile(pid){
 /* Item 124: settings on their own page, in four tabs. The tab is part of the address (#/settings/security),
    so Back from a sub-page lands on the same tab, and email footers can link straight to Notifications. */
 const SETTINGS_TABS = [['account', 'Account', 'Plan, statements, trade history and who you copy'], ['preferences', 'Preferences', 'Investing style, interests, goals, appearance and saved posts'],
-  ['notifications', 'Notifications', 'Phone alerts, emails, price alerts and quiet hours'], ['security', 'Security', 'Email, password, two-step sign-in, your data']];
+  ['notifications', 'Notifications', 'Phone alerts, emails, price alerts and quiet hours'], ['privacy', 'Privacy', 'Who sees your trades and holdings'], ['values', 'Values', 'Companies you\'d rather not own'], ['security', 'Security', 'Email, password, two-step sign-in, your data']];
 function vSettings(tab){
   if (!Store.signedIn || Store.viewing) return vProfile(Store.myPid);
   if (!SETTINGS_TABS.some(t => t[0] === tab)) tab = ui.setTab || 'account';
@@ -132,7 +136,8 @@ function vSettings(tab){
   const link = (href, title, sub, right) => `<a class="row" href="${href}"><div class="grow"><b>${title}</b>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>${right || '<span class="muted" aria-hidden="true">›</span>'}</a>`;
   let body = '';
   if (tab === 'account') body = `<div class="list">
-    ${row('Plan', Store.isPro() ? 'Pro, $9.99 a month (simulated)' : 'Free: browse, trade, and observe groups', W ? (Store.isPro() ? '<button class="btn sm ghost" data-act="cancelpro">Cancel Pro</button>' : '<button class="btn sm" data-act="upgrade">Upgrade to Pro</button>') : '')}
+    ${billingOn() ? link('#/billing', 'Plan', Store.isPro() ? ({ beta: 'Pro, free during the beta', comp: 'Pro, given by Pocket' }[p.proSource] || 'Pro') + ' · manage billing' : 'Free: browse, trade, and observe groups')
+      : row('Plan', Store.isPro() ? `Pro, ${planPrice('pro', 'month')} (simulated)` : 'Free: browse, trade, and observe groups', W ? (Store.isPro() ? '<button class="btn sm ghost" data-act="cancelpro">Cancel Pro</button>' : '<button class="btn sm" data-act="upgrade">Upgrade to Pro</button>') : '')}
     ${Store.accountNumber ? row('Account number', 'Your practice account', `<b class="num">${esc(Store.accountNumber)}</b>`) : ''}
     ${real ? linkedSettingsRows() : ''}
     ${real && isConnectSite() ? alpacaSettingsRow() : real ? link('#/portfolio', 'Brokerage account', brokerSettingsSub())
@@ -141,7 +146,7 @@ function vSettings(tab){
     ${row('Trade history', 'Download every trade and fill as a spreadsheet', '<a class="btn sm ghost" href="/api/export/trades.csv" download>Download CSV</a>')}
     ${!real && W ? row('Start over', 'Reset your practice account to $100,000. Statements and your track record restart; posts stay.', '<button class="btn sm ghost" data-act="startover">Start over</button>') : ''}
   </div>
-  ${(() => { const cs = Store.all('copies').filter(c => c.from === me); return cs.length ? `<section class="block"><header><h2>Investors you copy</h2></header><div class="list">${cs.map(c => row('Copying ' + esc(Store.displayName(c.to)), 'Each trade asks for your approval', `<button class="btn sm ghost" data-act="copystop" data-id="${c.to}">${c.stopPct ? 'Limit ' + c.stopPct + '%' : 'Protect'}</button> <button class="btn sm ghost" data-act="uncopy" data-id="${c.to}">Stop</button>`)).join('')}</div></section>` : ''; })()}`;
+  ${(() => { const cs = Store.all('copies').filter(c => c.from === me); return cs.length ? `<section class="block"><header><h2>Investors you copy</h2></header><div class="list">${cs.map(c => row('Copying ' + esc(Store.displayName(c.to)), 'Each trade asks for your approval', `<button class="btn sm ghost" data-act="copyctl" data-id="${c.to}">${c.copyPaused ? 'Paused' : 'Controls'}</button> <button class="btn sm ghost" data-act="copystop" data-id="${c.to}">${c.stopPct ? 'Limit ' + c.stopPct + '%' : 'Protect'}</button> <button class="btn sm ghost" data-act="uncopy" data-id="${c.to}">Stop</button>`)).join('')}</div></section>` : ''; })()}`;
   else if (tab === 'preferences') { const nSaved = Store.all('saves').filter(x => x.pid === me).length, nGoals = Store.all('goals').filter(g => g.pid === me).length;
     body = `<div class="list">
     ${tradeAccountPrefRow()}
@@ -151,6 +156,8 @@ function vSettings(tab){
     ${row('Appearance', "Auto follows your phone's light or dark setting", `<div class="seg" style="flex:none">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button class="${themePref() === k ? 'on' : ''}" data-act="theme" data-k="${k}" aria-pressed="${themePref() === k}">${l}</button>`).join('')}</div>`)}
     ${link('#/saved', 'Saved posts', `${nSaved || 'No'} saved post${nSaved === 1 ? '' : 's'}. Only you can see them.`)}
   </div>`; }
+  else if (tab === 'privacy') body = privacySettings();
+  else if (tab === 'values') body = valuesSettings();
   else if (tab === 'notifications') body = `<div class="list">${link('#/alerts', 'Price alerts', 'Get notified when a stock crosses a price or makes a big move')}</div>${vNotifySettings(true)}`;
   else { const E = Store.email;
     body = `<div class="list">

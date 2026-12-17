@@ -6,11 +6,11 @@ import legal
 SITE = os.path.join(os.path.dirname(__file__), '..', 'public', 'site')
 home = open(os.path.join(SITE, 'index.html')).read()
 style = home[home.index('<style>'):home.index('</style>') + 8]
-FOOT_LINKS = [('Pricing', '/site/pricing.html'), ('FAQ', '/site/faq.html'), ('About', '/site/about.html'), ('Contact', '/site/contact.html'), ('Security', '/site/security.html'), ('Disclosures', '/site/disclosures.html'), ('Community guidelines', '/site/guidelines.html'), ('Status', '/status'), ('Privacy', '/site/privacy.html'), ('Terms', '/site/terms.html')]
+FOOT_LINKS = [('Features', '/site/features.html'), ('Pricing', '/site/pricing.html'), ('Help', '/site/help/'), ('Club handbook', '/site/help/clubs.html'), ('FAQ', '/site/faq.html'), ('About', '/site/about.html'), ('Contact', '/site/contact.html'), ('Security', '/site/security.html'), ('Disclosures', '/site/disclosures.html'), ('Community guidelines', '/site/guidelines.html'), ('Status', '/status'), ('Privacy', '/site/privacy.html'), ('Terms', '/site/terms.html')]
 FOOTER = '''<footer><div class="wrap">
-  <div class="row"><a class="brand" href="/"><img src="/icons/icon-192.png" alt="">Pocket Investing</a><span><a href="https://demo.pocketinvesting.com">Try the demo</a> &nbsp; <a href="/#invite">Request an invite</a> &nbsp; <a href="https://app.pocketinvesting.com">Beta sign in</a></span></div>
+  <div class="row"><a class="brand" href="/"><img src="/icons/icon-192.png" alt="">Pocket Investing</a><span><a href="https://demo.pocketinvesting.com">Try the demo</a> &nbsp; <a href="/#invite">Request early access</a> &nbsp; <a href="https://app.pocketinvesting.com">Sign in</a></span></div>
   <nav class="footlinks" aria-label="Site">''' + ' '.join(f'<a href="{h}">{l}</a>' for l, h in FOOT_LINKS) + '''</nav>
-  <p class="legal">Pocket Investing is in beta, and beta accounts use practice money only. Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Brokerage services for real-money accounts will be provided by Alpaca Securities LLC, member FINRA/SIPC. Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
+  <p class="legal">Brokerage services for real-money accounts are provided by Alpaca Securities LLC, member FINRA/SIPC. Real-money accounts are opening to early-access members first; practice accounts use simulated money. Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
   <p class="legal">© 2026 Pocket Investing, Inc.<span data-co-addr></span></p>
 </div></footer>
 <script>fetch('/api/site').then(r => r.ok ? r.json() : {}).then(s => { const a = s.company && s.company.address; if (a){ document.querySelectorAll('[data-co-addr]').forEach(e => { e.textContent = ' · ' + a; }); document.querySelectorAll('[data-co-addr-inline]').forEach(e => { e.textContent = a; }); } }).catch(() => {});</script>'''
@@ -36,34 +36,49 @@ def page(slug, title, desc, body, draft=False, folder=''):
     d = os.path.join(SITE, folder); os.makedirs(d, exist_ok=True); open(os.path.join(d, slug + '.html'), 'w').write(html)
 P = 'Pending legal review'
 PAGES = {}
-PAGES['pricing'] = ('Pricing', 'Free, Pro and Group Pro plans on Pocket Investing.', '''<h1>Pricing</h1><p class="lead">Free for beta members. Paid plans start at launch.</p>
-<div class="card"><b>Founding member offer.</b> Members who join before launch get 50% off their first year of Pro or Group Pro, if they subscribe within 90 days of launch.</div>
+PAGES['pricing'] = ('Pricing', 'Free, Pro and Group Pro plans on Pocket Investing.', '''<h1>Pricing</h1><p class="lead">Free to start. Upgrade for tools across your accounts, real-money copying, or to run a group.</p>
+<div class="card"><b>Founding member offer.</b> Members who join during early access get 50% off their first year of Pro or Group Pro.</div>
 <table class="tbl"><thead><tr><th></th><th>Free</th><th>Pro</th><th>Group Pro</th></tr></thead><tbody>
-<tr><td>Price at launch</td><td>$0</td><td>$9.99 a month, or $99 a year</td><td>$19.99 per group, per month</td></tr>
+<tr><td>Price</td><td>$0</td><td>$9.99 a month, or $99 a year</td><td>Per group, by size: $19.99 a month (up to 10 members), $39.99 (up to 50) or $79.99 (no limit)</td></tr>
+<tr><td>Free trial</td><td></td><td>14 days, no card needed</td><td>14 days, no card needed</td></tr>
 <tr><td>Practice trading</td><td>✓</td><td>✓</td><td>✓</td></tr>
-<tr><td>Connect your own brokerage account and trade from Pocket</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>Open or connect a brokerage account and trade it from Pocket</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>Link your other brokerage accounts and see them in one place</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>Trade in your linked accounts at other brokerages</td><td></td><td>✓</td><td>✓</td></tr>
 <tr><td>Follow investors, watchlists, alerts, posting</td><td>✓</td><td>✓</td><td>✓</td></tr>
 <tr><td>Observe groups</td><td>✓</td><td>✓</td><td>✓</td></tr>
-<tr><td>Copy investors, with your approval on every trade</td><td></td><td>✓</td><td>✓</td></tr>
+<tr><td>Copy investors with practice money</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>Copy investors with real money, with your approval on every trade</td><td></td><td>✓</td><td>✓</td></tr>
+<tr><td>Investor track records: past 3 months</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>Full track records, win rates and side-by-side compare</td><td></td><td>✓</td><td>✓</td></tr>
+<tr><td>Money tools: all accounts together, idle cash, dividend income, tax lots, realized gains report, wash-sale warnings</td><td></td><td>✓</td><td>✓</td></tr>
+<tr><td>Trade journal</td><td>5 notes</td><td>✓</td><td>✓</td></tr>
+<tr><td>Extra practice portfolios to test strategies</td><td></td><td>✓</td><td>✓</td></tr>
+<tr><td>Values filters for copies and lists</td><td></td><td>✓</td><td>✓</td></tr>
+<tr><td>"What if I'd copied them" view on investor profiles</td><td></td><td>✓</td><td>✓</td></tr>
+<tr><td>Lessons, predictions and trending stocks</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>Insider-trade alerts, earnings reminders and a news digest on your holdings</td><td></td><td>✓</td><td>✓</td></tr>
+<tr><td>Early access to new features and priority support</td><td></td><td>✓</td><td>✓</td></tr>
 <tr><td>Full group membership: vote and get copy requests</td><td></td><td>✓</td><td>✓</td></tr>
 <tr><td>Recurring buys and advanced statements</td><td></td><td>✓</td><td>✓</td></tr>
+<tr><td>Auto-invest: scheduled buys and target-mix rebalancing in your accounts (rolling out)</td><td></td><td>✓</td><td>✓</td></tr>
 <tr><td>Run a group: rules, voting, pooled club books, K-1 worksheets</td><td></td><td></td><td>✓</td></tr>
 </tbody></table>
-<h2>Good to know</h2><ul><li>If a subscription ends, you keep everything on the Free plan, including your money, statements, tax documents and club records.</li><li>Cancel any time from Profile. Pro stays on until the end of the period you paid for.</li><li>Group Pro can be split among a group's members.</li><li>Prices are planned and may change before launch.</li></ul>''')
+<h2>Good to know</h2><ul><li>If a subscription ends, you keep everything on the Free plan, including your money, statements, tax documents and club records.</li><li>Cancel any time from Profile. Pro stays on until the end of the period you paid for.</li><li>Group Pro can be split among a group's members.</li><li>You can give Pro as a gift: 3, 6 or 12 months, paid once.</li><li>Prices may change. We'll tell you before a change affects your plan.</li></ul>''')
 PAGES['faq'] = ('FAQ', 'Answers about Pocket Investing: money, copying, groups, plans and security.', f'''<h1>Frequently asked questions</h1>
 <h2>Your money</h2>
-<details class="q"><summary>Who holds my money?</summary><p>During the beta, accounts use practice money only. For real-money accounts, your money and investments will be held by Alpaca Securities LLC, a registered broker-dealer and member of FINRA and SIPC, in an account in your name. Pocket doesn't hold customer money.</p></details>
+<details class="q"><summary>Who holds my money?</summary><p>Your money and investments are held by Alpaca Securities LLC, a registered broker-dealer and member of FINRA and SIPC, in an account in your name. Pocket doesn't hold customer money.</p></details>
 <details class="q"><summary>How do deposits and withdrawals work?</summary><p>Your money moves in and out in your brokerage account, the same way it does today. Pocket shows your balance and holdings but can't move money for you.</p></details>
 <details class="q"><summary>What happens to my account if Pocket closes?</summary><p>Your brokerage account is at Alpaca, in your name, so your money and investments stay there. You'd be able to access or transfer them through Alpaca.</p></details>
-<details class="q"><summary>Can I use my existing brokerage account?</summary><p>That's the plan. You'll connect the brokerage account you already have, starting with Alpaca, and more brokerages through a connection partner. If you don't have one yet, you'll be able to open a free Alpaca account in a few minutes. You sign in with your broker on their own secure page, so Pocket never sees your brokerage password.</p></details>
+<details class="q"><summary>Can I use my existing brokerage account?</summary><p>Yes. Connect an Alpaca account you already have, or link accounts at other brokerages through our connection partner to see them in one place. If you don't have one yet, you can open a free Alpaca account in a few minutes. You sign in with your broker on their own secure page, so Pocket never sees your brokerage password.</p></details>
 <h2>Copying and approvals</h2>
-<details class="q"><summary>Does anything trade without my OK?</summary><p>Never without your permission. Today, when someone you copy trades, or your group decides on a trade, you get a request, and nothing happens in your account until you approve it. You choose who to follow and how copying works.</p></details>
+<details class="q"><summary>Does anything trade without my OK?</summary><p>No. When someone you copy trades, or your group decides on a trade, you get a request, and nothing happens in your account until you approve it. If you set up auto-invest, Pocket places only the orders you chose, and you can pause it any time.</p></details>
 <details class="q"><summary>How big is a copied trade?</summary><p>Copies are sized to your account, in proportion to the leader's trade. You can approve the full size, half, or decline.</p></details>
 <h2>Groups and clubs</h2>
-<details class="q"><summary>What's the difference between a group and a pooled club?</summary><p>In a group, each member invests in their own account and approves copies of the group's trades. In a pooled club, members put money into one shared account and own units of it; trades happen only by member vote, and Pocket keeps the books. Pooled clubs use practice money during the beta.</p></details>
+<details class="q"><summary>What's the difference between a group and a pooled club?</summary><p>In a group, each member invests in their own account and approves copies of the group's trades. In a pooled club, members put money into one shared account and own units of it; trades happen only by member vote, and Pocket keeps the books. Pooled club books use practice money; Pocket doesn't hold club money. A club with a shared account at its own brokerage can keep its books, votes and records on Pocket.</p></details>
 <h2>Plans and fees</h2>
-<details class="q"><summary>What does Pocket cost?</summary><p>It's free during the beta. See <a href="/site/pricing.html">Pricing</a> for the plans planned at launch.</p></details>
-<details class="q"><summary>How does Pocket Investing make money?</summary><p>Trading on your own is free. We earn money from Pro and Group Pro subscriptions, and from our brokerage partnership once real-money accounts launch. We don't charge commissions on your own trades.</p></details>
+<details class="q"><summary>What does Pocket cost?</summary><p>Trading in your own account is free. Pro and Group Pro are optional paid plans; see <a href="/site/pricing.html">Pricing</a>.</p></details>
+<details class="q"><summary>How does Pocket Investing make money?</summary><p>Trading on your own is free. We earn money from Pro and Group Pro subscriptions and from our brokerage partnerships. If you open an account through a partner brokerage link in the app, that partner may pay Pocket. We don't charge commissions on your own trades.</p></details>
 <h2>Security</h2>
 <details class="q"><summary>How is my account protected?</summary><p>Two-step sign-in (required for real money), approval on every copied trade, fresh codes for withdrawals and bank changes, and alerts for sign-ins and security changes. See <a href="/site/security.html">Security</a>.</p></details>
 <details class="q"><summary>How is Pocket regulated? <span class="pending">{P}</span></summary><p>This answer is being reviewed with our lawyers and will be published before real-money accounts open.</p></details>
@@ -87,7 +102,7 @@ PAGES['security'] = ('Security', 'How Pocket Investing protects your account.', 
 <div class="card"><b>Two-step sign-in.</b> Use an authenticator app for a code at sign-in. It's required for real-money accounts and Pocket admins, and you get backup codes in case you lose your phone.</div>
 <div class="card"><b>Extra checks for money.</b> Withdrawals and bank changes need a fresh code. If two-step sign-in is ever reset, money moves are paused for 48 hours.</div>
 <div class="card"><b>Alerts and an activity log.</b> You're told about new sign-ins, password and two-step changes, and lockouts, and you can review recent security events in Profile.</div>
-<div class="card"><b>Brokerage custody.</b> For real-money accounts, your money and investments will be held by Alpaca Securities LLC, member FINRA/SIPC, in your name. Pocket doesn't hold customer money.</div>
+<div class="card"><b>Brokerage custody.</b> For real-money accounts, your money and investments are held by Alpaca Securities LLC, member FINRA/SIPC, in your name. Pocket doesn't hold customer money.</div>
 <div class="card"><b>Encryption.</b> Connections to Pocket are encrypted, and sensitive settings like two-step secrets are stored encrypted.</div>
 <h2>What you can do</h2><ul><li>Use a unique password and turn on two-step sign-in.</li><li>Save your backup codes somewhere safe.</li><li>Pocket will never ask for your password or codes by email, text or phone.</li></ul>''')
 PAGES['disclosures'] = ('Disclosures', 'Important disclosures about investing with Pocket.', legal.DISCLOSURES)
@@ -108,6 +123,11 @@ PAGES['terms'] = ('Terms of Service', 'The terms for using Pocket Investing.', L
 PAGES['privacy'] = ('Privacy Policy', 'What Pocket Investing collects, how we use it, and your choices.', LEGAL_CSS + legal.PRIVACY)
 PAGES['subscription-terms'] = ('Subscription terms', 'Terms for Pocket Pro and Group Pro.', legal.SUBSCRIPTION)
 PAGES['referral-terms'] = ('Referral program terms', 'Terms for the Pocket Investing referral program.', legal.REFERRAL)
+import guide  # batch 7: features page, help guide and club officer handbook
+PAGES['features'] = ('Features', 'Every Pocket Investing feature, what it does, and which plan it is on.', guide.CSS + guide.FEATURES)
+for slug, (t, d, b) in guide.help_pages().items(): page(slug, t, d, b, folder='help')
+_t, _d, _b = guide.help_index(); page('index', _t, _d, _b, folder='help')
+page('clubs', 'Club officer handbook', 'Running a group or investment club on Pocket: roles, votes, books, statements and documents.', guide.CSS + guide.CLUBS, folder='help')
 for slug, (t, d, b) in PAGES.items(): page(slug, t, d, b)
 for slug, (t, b) in DRAFTS.items(): page(slug, t, 'Draft, not in effect.', b, draft=True, folder='drafts')
 # The app shows the same text (item 131-132), with the sections for its own site.

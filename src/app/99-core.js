@@ -83,7 +83,7 @@ const Clock = (() => {
    on the server, which prices trades and enforces permissions.
    ===================================================================== */
 const Store = (() => {
-  const COLS = ['blocks', 'profiles','portfolios','groups','memberships','posts','reactions','comments','follows','proposals','votes','copyRequests','trades','copies','reports','joinRequests','reviews','suggestions','dividends','meetings','groupWatch','studies','badges','recurring','saves','goals'];
+  const COLS = ['blocks', 'profiles','portfolios','groups','memberships','posts','reactions','comments','follows','proposals','votes','copyRequests','trades','copies','reports','joinRequests','reviews','suggestions','dividends','meetings','groupWatch','studies','badges','recurring','saves','goals','leagues','leagueMembers', 'pollVotes', 'pitches', 'challenges', 'journal', 'predictions'];
   const cache = Object.fromEntries(COLS.map(c => [c, new Map()]));
   const listeners = new Set(), realListeners = new Set(), newsCache = new Map();
   let settings = { announcement:null, inviteOnly:true }, me = { signedIn:false }, myPid = null, canWrite = false, canEdit = false, ready = false, hasDb = false, viewSaved = null, ws = null;
@@ -117,7 +117,7 @@ const Store = (() => {
   }
   function connect(){
     try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); } catch(e){ return; }
-    ws.onmessage = e => { try { const m = JSON.parse(e.data); if (m.type === 'changes') applyChanges(m.changes); else if (m.type === 'real' && m.what === 'copyreq'){ ui.realReq = null; emit(); } else if (m.type === 'real' && m.what === 'paused'){ ui.real = null; emit(); } else if (m.type === 'real' && m.what === 'linked'){ loadLinked(true); } else if (m.type === 'explore'){ ui.exploreTs = 0; emit(); } else if (m.type === 'alert'){ ui.alerts = null; toast(m.text, { ms: 8000 }); } else if (m.type === 'status'){ ui.status = undefined; emit(); } else if (m.type === 'notice'){ loadMe().then(emit, () => {}); } else if (m.type === 'resync'){ loadState().then(emit, () => {}); } else if (m.type === 'real') realListeners.forEach(fn => { try { fn(m); } catch(x){} });
+    ws.onmessage = e => { try { const m = JSON.parse(e.data); if (m.type === 'changes') applyChanges(m.changes); else if (m.type === 'real' && m.what === 'copyreq'){ ui.realReq = null; emit(); } else if (m.type === 'real' && m.what === 'paused'){ ui.real = null; emit(); } else if (m.type === 'real' && m.what === 'linked'){ loadLinked(true); } else if (m.type === 'explore'){ ui.exploreTs = 0; emit(); } else if (m.type === 'alert'){ ui.alerts = null; toast(m.text, { ms: 8000 }); } else if (m.type === 'status'){ ui.status = undefined; emit(); } else if (m.type === 'notice'){ loadMe().then(emit, () => {}); } else if (m.type === 'resync'){ Promise.all([loadMe(), loadState()]).then(emit, () => {}); } else if (m.type === 'real') realListeners.forEach(fn => { try { fn(m); } catch(x){} });
       else if (m.type === 'market'){ (m.extras || []).forEach(x => Market.add(x.s, x.n, x.b)); if (m.bases) Market.setBases(m.bases); if (m.quotes) Market.setQuotes(m.quotes); if (m.extras || m.bases) emit(); }
       else if (m.type === 'news'){ newsCache.clear(); emit(); } } catch(err){} };
     ws.onclose = () => setTimeout(async () => { try { await loadState(); emit(); } catch(e){} connect(); }, 2000 + Math.random() * 2000);
@@ -282,7 +282,7 @@ const Store = (() => {
       groupTrades7: all('posts').filter(p => p.groupTrade && p.ts > week).length, proposals: props.length, participation: part.length ? part.reduce((a, b) => a + b, 0) / part.length : null,
       posts7: all('posts').filter(p => p.ts > week && !p.groupTrade).length, comments7: all('comments').filter(c => c.ts > week).length,
       copies: all('copies').length, reportsOpen: all('reports').filter(r => r.status === 'open').length,
-      runRate: pro * 9.99 * 12 + groupPro * 19.99 * 12, groupPro
+      runRate: pro * ((Store.billing.prices || {}).proMonth || 9.99) * 12 + groupPro * ((Store.billing.prices || {}).smallMonth || 19.99) * 12, groupPro
     };
   }
 
@@ -298,18 +298,19 @@ const Store = (() => {
   /* ---------- actions (all run on the server) ---------- */
   const isMe = pid => !pid || pid === myPid;
   return {
-    init, subscribe: fn => (listeners.add(fn), () => listeners.delete(fn)),
+    api, init, subscribe: fn => (listeners.add(fn), () => listeners.delete(fn)),
     get ready(){ return ready; }, get myPid(){ return myPid; }, get canWrite(){ return canWrite; }, get canEdit(){ return canEdit; }, get viewing(){ return !!viewSaved; }, get hasDb(){ return hasDb; },
     get lastChange(){ return lastChange; }, get signedIn(){ return !!me.signedIn; }, get username(){ return me.username; }, get settings(){ return settings; }, get pushKey(){ return me.pushKey; }, get inviteOnly(){ return me.inviteOnly !== false; }, setViewAs,
     rulesOf, ROLE_INFO, canModerate, canReview, http,
     signupFull: o => auth('/api/signup', Object.assign({ ref: (() => { try { return localStorage.getItem('pi_ref') || undefined; } catch(e){ return undefined; } })() }, o)), resetPassword: (username, code, password) => auth('/api/reset-password', { username, code, password }),
     changePassword: (current, password) => http('POST', '/api/change-password', { current, password }),
+    resync: async () => { await loadState(); emit(); },
     deleteAccount: async password => { await http('POST', '/api/delete-account', { password }); await loadMe(); await loadState(); emit(); reconnect(); },
     feedback: (text, screen) => http('POST', '/api/feedback', { text, screen }),
     updateGroup: (gid, o) => api('updateGroup', Object.assign({ gid }, o)), removeMember: (gid, pid) => api('removeMember', { gid, pid }), transferOwnership: (gid, pid) => api('transferOwnership', { gid, pid }),
     copyPortfolio: o => api('copyPortfolio', o),
     clubContribute: (gid, amount) => api('clubContribute', { gid, amount }), clubRequestExit: (gid, pid, note) => api('clubRequestExit', { gid, pid, note }), clubLiquidate: gid => api('clubLiquidate', { gid }), clubDistribute: gid => api('clubDistribute', { gid }), clubRequestWithdrawal: (gid, amount, note) => api('clubRequestWithdrawal', { gid, amount, note }), clubDecideWithdrawal: (id, decision, note) => api('clubDecideWithdrawal', { id, decision, note }),
-    createMeeting: o => api('createMeeting', o), meetingStatus: o => api('meetingStatus', o), meetingCheckIn: id => api('meetingCheckIn', { id }), meetingNote: (id, text) => api('meetingNote', { id, text }),
+    createMeeting: o => api('createMeeting', o), meetingStatus: o => api('meetingStatus', o), meetingCheckIn: id => api('meetingCheckIn', { id }), meetingNote: (id, text, mentions) => api('meetingNote', { id, text, mentions }),
     addGroupWatch: (gid, sym, reason) => api('addGroupWatch', { gid, sym, reason }), removeGroupWatch: id => api('removeGroupWatch', { id }), saveStudy: o => api('saveStudy', o),
     setRecurring: o => api('setRecurring', o), pauseRecurring: (sym, paused) => api('pauseRecurring', { sym, paused }), deleteRecurring: sym => api('deleteRecurring', { sym }),
     newInviteCode: gid => api('newInviteCode', { gid }), setInviteLink: (gid, on) => api('setInviteLink', { gid, on }), groupByCode: code => api('groupByCode', { code }),
@@ -332,7 +333,9 @@ const Store = (() => {
     canTradeFor, canPropose, canVote, canManage, ROLE_INFO_KEYS: ['owner','admin','lead','junior','analyst','risk','moderator','treasurer','asstTreasurer','member','observer'], isFollowing, isDemo, isPro, isCopying, copiersOf, performance, notifications, unreadCount, START_CASH,
     signup: (username, password, name, risk) => auth('/api/signup', { username, password, name, risk, ref: (() => { try { return localStorage.getItem('pi_ref') || undefined; } catch(e){ return undefined; } })() }),
     login: (username, password, code) => auth('/api/login', { username, password, code: code || undefined }),
-    get site(){ return me.site || { mode:'demo', realMoney:false, demoTools:true, instantDeposits:{ enabled:false } }; }, get twofa(){ return !!me.twofa; }, get email(){ return me.email || null; }, get adminAccount(){ return !!me.adminAccount; }, get actingAs(){ return me.actingAs || null; }, get isTest(){ return !!me.isTest; }, get adminNeeds2fa(){ return !!me.adminNeeds2fa; }, get maintenance(){ return me.maintenance || null; }, get accountNumber(){ return me.accountNumber || null; },
+    get site(){ return me.site || { mode:'demo', realMoney:false, demoTools:true, instantDeposits:{ enabled:false } }; },
+    /* Items 154 and 196: paid plans, feature switches and the shared disclosures for this site. */
+    get billing(){ return me.billing || { on:false, prices:{ proMonth: 9.99, proYear: 99, smallMonth: 19.99 }, tiers:{}, trialDays: 14 }; }, get features(){ return me.features || {}; }, feature: k => !me.features || me.features[k] !== false, get disclosures(){ return me.disclosures || {}; }, get twofa(){ return !!me.twofa; }, get email(){ return me.email || null; }, get adminAccount(){ return !!me.adminAccount; }, get actingAs(){ return me.actingAs || null; }, get isTest(){ return !!me.isTest; }, get adminNeeds2fa(){ return !!me.adminNeeds2fa; }, get maintenance(){ return me.maintenance || null; }, get accountNumber(){ return me.accountNumber || null; },
     onReal: fn => (realListeners.add(fn), () => realListeners.delete(fn)),
     twofaSetup: () => http('POST', '/api/2fa/setup'),
     twofaEnable: async code => { const r = await http('POST', '/api/2fa/enable', { code }); await loadMe(); emit(); return r; },
@@ -351,7 +354,7 @@ const Store = (() => {
     ensureMe: async () => { if (!myPid) throw fail('Create an account first.'); },
     resetMe: () => api('resetMe'), updateBio: bio => api('updateBio', { bio }), setRisk: risk => api('setRisk', { risk }),
     markSeen: () => canWrite && get('profiles', myPid) ? api('markSeen').catch(() => {}) : null,
-    trade: (sym, side, shares, opt = {}) => api('trade', { sym, side, shares, share: !!opt.share, note: opt.note || '' }),
+    trade: (sym, side, shares, opt = {}) => api('trade', { sym, side, shares, share: !!opt.share, audience: opt.audience, note: opt.note || '' }),
     personalTrade: (pid, sym, side, shares, opt = {}) => isMe(pid) ? api('trade', { sym, side, shares, share: !!opt.share, note: opt.note || '' }) : api('demoInvestorTrade', { pid, sym, side, shares, note: opt.note || '' }),
     groupTrade: (gid, leaderPid, sym, side, shares, note) => isMe(leaderPid) ? api('groupTrade', { gid, sym, side, shares, note }) : api('demoGroupTrade', { gid, sym, side, shares, note }),
     approve: (id, frac = 1) => api('approve', { id, frac }), decline: id => api('decline', { id }), cancelQueued: id => api('cancelQueued', { id }),
@@ -360,7 +363,7 @@ const Store = (() => {
     setRole: (gid, pid, role) => api('setRole', { gid, pid, role }), setCopyPct: (gid, pct) => api('setCopyPct', { gid, pct }),
     propose: (gid, o) => api('propose', Object.assign({ gid }, o)), vote: (prid, v) => api('vote', { prid, vote: v }), closeProposal: prid => api('closeProposal', { prid }),
     executeProposal: (prid, leaderPid) => leaderPid && leaderPid === myPid ? api('executeProposal', { prid }) : api('demoExec', { prid }),
-    post: (text, groupId, mentions) => api('post', { text, groupId: groupId || null, mentions: mentions || [] }), toggleLike: postId => api('toggleLike', { postId }), comment: (postId, text, mentions) => api('comment', { postId, text, mentions: mentions || [] }),
+    post: (text, groupId, mentions, extra) => api('post', Object.assign({ text, groupId: groupId || null, mentions: mentions || [] }, extra || {})), toggleLike: postId => api('toggleLike', { postId }), comment: (postId, text, mentions) => api('comment', { postId, text, mentions: mentions || [] }),
     act: (name, args) => api(name, args || {}),
     deletePost: id => api('deletePost', { id }), deleteComment: id => api('deleteComment', { id }),
     follow: pid => api('follow', { pid }), unfollow: pid => api('unfollow', { pid }),
@@ -385,7 +388,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&l
 const usd = (n, d = 2) => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 const ET_FMT = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
-const pct = (n, d = 2) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n * 100).toFixed(d) + '%';
+const pct = (n, d = 2) => { const v = Number((n * 100).toFixed(d)); return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%'; };
 
 const sgn = n => n > 0.00005 ? 'gain' : n < -0.00005 ? 'loss' : 'muted';
 
@@ -446,7 +449,9 @@ const newsNote = () => Store.site.realPrices ? '' : '<p class="hint" style="marg
 
 const DISCLOSE = "Copying a trade doesn't guarantee the same price or result. Investing involves risk, including loss of principal. Practice results don't reflect real trading.";
 /* The real-money site has no practice results, so its disclosure drops that sentence. */
-function disclose(){ return Store.site.realMoney ? DISCLOSE.replace(/ Practice results don't reflect real trading\.$/, '') : DISCLOSE; }
+function disclose(){ const D = Store.disclosures; if (D && D.copying) return [D.copying, D.risk, Store.site.realMoney ? '' : D.practice].filter(Boolean).join(' '); return Store.site.realMoney ? DISCLOSE.replace(/ Practice results don't reflect real trading\.$/, '') : DISCLOSE; }
+/* One shared disclosure line by key (item 196). */
+function disclosure(k){ return (Store.disclosures || {})[k] || ''; }
 
 const fracWord = f => f >= 0.995 ? 'all' : Math.abs(f - 0.5) < 0.02 ? 'half' : Math.abs(f - 0.25) < 0.02 ? 'a quarter' : Math.abs(f - 0.75) < 0.02 ? 'three-quarters' : Math.round(f * 100) + '%';
 
@@ -568,7 +573,7 @@ const wouldPayHTML = () => `<div class="field" style="margin-top:14px"><label>Af
 
 document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT') return; if (el.tagName === 'A') ev.preventDefault(); act(el, ev); });
 
-document.addEventListener('change', ev => { const el = ev.target; if (el.id === 'pref-acct'){ Store.real.tradePref({ defaultAcct: el.value }).then(r => { if (ui.linked) ui.linked.prefs = r.prefs; toast('Saved.'); }, errToast); return; } if (el.id === 'st-type' && ui.stP){ ui.stP.type = el.value; return render(); } if (el.id === 'st-acc'){ ui.stAcc = +el.value || 0; return; } if (el.id === 'tax-y'){ ui.taxYear = +el.value; return render(); } if (el.dataset && el.dataset.act === 'setrisk'){ Store.setRisk(el.value).then(() => toast('Investing style updated.'), errToast); return; } if (el.dataset && el.dataset.act === 'role'){ Store.setRole(el.dataset.gid, el.dataset.pid, el.value).then(() => toast('Role updated.'), errToast); } });
+document.addEventListener('change', ev => { const el = ev.target; if (el.id === 'tx-y'){ ui.taxYear = el.value; return render(); } if (el.id === 'pref-acct'){ Store.real.tradePref({ defaultAcct: el.value }).then(r => { if (ui.linked) ui.linked.prefs = r.prefs; toast('Saved.'); }, errToast); return; } if (el.id === 'st-type' && ui.stP){ ui.stP.type = el.value; return render(); } if (el.id === 'st-acc'){ ui.stAcc = +el.value || 0; return; } if (el.id === 'tax-y'){ ui.taxYear = +el.value; return render(); } if (el.dataset && el.dataset.act === 'setrisk'){ Store.setRisk(el.value).then(() => toast('Investing style updated.'), errToast); return; } if (el.dataset && el.dataset.act === 'role'){ Store.setRole(el.dataset.gid, el.dataset.pid, el.value).then(() => toast('Role updated.'), errToast); } });
 
 document.addEventListener('input', ev => { const el = ev.target; if (el.dataset && el.dataset.draft) ui.drafts[el.dataset.draft] = el.value; });
 

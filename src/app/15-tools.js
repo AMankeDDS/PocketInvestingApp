@@ -55,7 +55,7 @@ function alertSheet(sym){
       whyNot(why, go, !(val > 0) ? 'Enter a value to continue.' : k.value === 'above' && val <= p ? `${sym} is already at ${usd(p)}. Pick a price above that.` : k.value === 'below' && val >= p ? `${sym} is already at ${usd(p)}. Pick a price below that.` : '', ''); };
     k.onchange = () => { sh.querySelector('#as-vl').textContent = k.value === 'move' ? 'Move size (%)' : 'Price ($)'; v.value = k.value === 'move' ? '5' : (p * (k.value === 'above' ? 1.05 : 0.95)).toFixed(2); upd(); };
     v.oninput = upd; upd();
-    go.onclick = async () => { go.disabled = true; try { await Store.http('POST', '/api/alerts', { sym, kind: k.value, value: parseFloat(v.value) }); ui.alerts = null; closeModal(); toast('Alert set. Manage alerts in Profile.'); } catch(e){ errToast(e); go.disabled = false; } };
+    go.onclick = async () => { go.disabled = true; try { await Store.http('POST', '/api/alerts', { sym, kind: k.value, value: parseFloat(v.value) }); ui.alerts = null; closeModal(); toast('Alert set. Manage alerts in Profile.'); } catch(e){ go.disabled = false; if (e.code === 'pro'){ closeModal(); return upgradeSheet(null, 'alerts'); } errToast(e); } };
   });
 }
 function copyStopSheet(o){
@@ -106,23 +106,25 @@ const getTags = (sh, id) => { const inp = sh.querySelector('#' + id + '-in'); co
 function gAvatar(g, size){ const st = size ? `width:${size}px;height:${size}px;` : ''; return g && g.photoV ? `<div class="avatar" style="${st}border-radius:12px"><img src="/api/photo/g_${esc(g.id)}?s=small&v=${g.photoV}" alt="" loading="lazy"></div>` : `<div class="avatar" style="${st}background:${AV[Market.hash(g.id) % AV.length]};border-radius:12px">${esc((g.name || '?').slice(0, 1))}</div>`; }
 /* Photo picker: choose, position with a zoom slider, then save a large and a small copy. Re-encoding drops location data. */
 function photoSheet(o){
-  const isG = o.target === 'group', g = isG ? Store.get('groups', o.gid) : null, has = isG ? !!(g && g.photoV) : !!((Store.get('profiles', Store.myPid) || {}).photoV);
-  openModal(`<header><h2>${isG ? 'Group photo' : 'Your photo'}</h2><button class="x" data-close aria-label="Close">×</button></header>
-    <canvas class="phprev" id="ph-c" width="400" height="400" aria-label="Photo preview"></canvas>
+  const isB = o.target === 'banner', isG = o.target === 'group' || isB, g = isG ? Store.get('groups', o.gid) : null, has = isB ? !!(g && g.bannerV) : isG ? !!(g && g.photoV) : !!((Store.get('profiles', Store.myPid) || {}).photoV);
+  const W = isB ? 900 : 400, H = isB ? 300 : 400; /* item 208: banners are 3:1 */
+  openModal(`<header><h2>${isB ? 'Group banner' : isG ? 'Group logo' : 'Your photo'}</h2><button class="x" data-close aria-label="Close">×</button></header>
+    <canvas class="phprev" id="ph-c" width="${W}" height="${H}" aria-label="Photo preview" ${isB ? 'style="aspect-ratio:3/1;width:100%;height:auto;border-radius:12px"' : ''}></canvas>
     <div class="field"><label for="ph-f">Choose a photo</label><input class="input" id="ph-f" type="file" accept="image/*" data-nofocus></div>
     <div class="field" id="ph-zw" hidden><label for="ph-z">Zoom</label><input id="ph-z" type="range" min="1" max="3" step="0.01" value="1" style="width:100%"></div>
-    <p class="hint">${isG ? 'Shown on the group page and in group lists.' : 'Shown on your profile, posts and groups.'} No logos you don't own, no photos of other people without permission. Location data is removed.</p>
+    <p class="hint">${isB ? 'Shown across the top of the group page.' : isG ? 'Shown on the group page and in group lists.' : 'Shown on your profile, posts and groups.'} No logos you don't own, no photos of other people without permission. Location data is removed.</p>
     <div class="hint" id="ph-e" style="color:var(--loss);min-height:1.2em"></div>
     <button class="btn" id="ph-go" style="width:100%" disabled>Save photo</button>${has ? '<button class="btn ghost" id="ph-rm" style="width:100%;margin-top:8px">Remove photo</button>' : ''}`, sh => {
     const c = sh.querySelector('#ph-c'), x = c.getContext('2d'), z = sh.querySelector('#ph-z'); let img = null, ox = 0, oy = 0, drag = null;
-    const draw = () => { x.fillStyle = '#ddd'; x.fillRect(0, 0, 400, 400); if (!img) return; const s0 = Math.min(img.width, img.height) / +z.value, sx = Math.min(Math.max(0, (img.width - s0) / 2 + ox), img.width - s0), sy = Math.min(Math.max(0, (img.height - s0) / 2 + oy), img.height - s0); x.drawImage(img, sx, sy, s0, s0, 0, 0, 400, 400); };
+    const ar = W / H;
+    const draw = () => { x.fillStyle = '#ddd'; x.fillRect(0, 0, W, H); if (!img) return; const sw0 = Math.min(img.width, img.height * ar) / +z.value, sh0 = sw0 / ar, sx = Math.min(Math.max(0, (img.width - sw0) / 2 + ox), img.width - sw0), sy = Math.min(Math.max(0, (img.height - sh0) / 2 + oy), img.height - sh0); x.drawImage(img, sx, sy, sw0, sh0, 0, 0, W, H); };
     sh.querySelector('#ph-f').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { img = await createImageBitmap(f); ox = oy = 0; z.value = 1; sh.querySelector('#ph-zw').hidden = false; sh.querySelector('#ph-go').disabled = false; sh.querySelector('#ph-e').textContent = ''; draw(); } catch(err){ sh.querySelector('#ph-e').textContent = "That file couldn't be opened. Try a JPEG or PNG photo."; } };
     z.oninput = draw;
     c.onpointerdown = e => { drag = [e.clientX, e.clientY, ox, oy]; c.setPointerCapture(e.pointerId); };
-    c.onpointermove = e => { if (!drag || !img) return; const k = Math.min(img.width, img.height) / +z.value / 200; ox = drag[2] - (e.clientX - drag[0]) * k; oy = drag[3] - (e.clientY - drag[1]) * k; draw(); };
+    c.onpointermove = e => { if (!drag || !img) return; const k = Math.min(img.width, img.height * ar) / +z.value / (W / 2); ox = drag[2] - (e.clientX - drag[0]) * k; oy = drag[3] - (e.clientY - drag[1]) * k; draw(); };
     c.onpointerup = () => { drag = null; };
-    const out = size => { const o2 = document.createElement('canvas'); o2.width = o2.height = size; o2.getContext('2d').drawImage(c, 0, 0, size, size); return o2.toDataURL('image/jpeg', size > 200 ? 0.85 : 0.8); };
-    sh.querySelector('#ph-go').onclick = async () => { const b = sh.querySelector('#ph-go'); b.disabled = true; try { await Store.http('POST', '/api/photo', { target: o.target, gid: o.gid, big: out(400), small: out(96) }); closeModal(); toast('Photo saved.'); } catch(err){ sh.querySelector('#ph-e').textContent = err.message; b.disabled = false; } };
+    const out = size => { const o2 = document.createElement('canvas'); o2.width = size; o2.height = Math.round(size / ar); o2.getContext('2d').drawImage(c, 0, 0, o2.width, o2.height); return o2.toDataURL('image/jpeg', size > 200 ? 0.85 : 0.8); };
+    sh.querySelector('#ph-go').onclick = async () => { const b = sh.querySelector('#ph-go'); b.disabled = true; try { await Store.http('POST', '/api/photo', { target: o.target, gid: o.gid, big: out(isB ? 1200 : 400), small: out(isB ? 300 : 96) }); closeModal(); toast('Photo saved.'); } catch(err){ sh.querySelector('#ph-e').textContent = err.message; b.disabled = false; } };
     const rm = sh.querySelector('#ph-rm'); if (rm) rm.onclick = async () => { try { await Store.http('POST', '/api/photo/remove', { target: o.target, gid: o.gid }); closeModal(); toast('Photo removed.'); } catch(err){ sh.querySelector('#ph-e').textContent = err.message; } };
     draw();
   });
@@ -137,6 +139,7 @@ function memberBadges(p, extra = []){
   extra.forEach(x => x && out.push(x)); { const lb = typeof leaderBadge === 'function' ? leaderBadge(p.id) : null; if (lb) out.push(lb); }
   (p.badges || []).map(id => Store.get('badges', id)).filter(b => b && !b.retired && !b.builtin).forEach(b => out.push({ n: b.name, c: b.color || 'blue', d: b.desc || '' }));
   if (typeof autoBadges === 'function') autoBadges(p).forEach(b => out.push(b));
+  if (typeof lessonBadges === 'function') lessonBadges(p).forEach(b => out.push(b));
   return out;
 }
 

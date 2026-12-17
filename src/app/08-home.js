@@ -15,12 +15,12 @@ function waitingOnYou(){ const W = clubWaiting(); if (!W.length) return ''; retu
 function vHome(){ return vPracticeHome('home'); }
 /* Portfolio: on the real-money site it switches between the practice and real accounts. */
 function vPortfolio(){
-  if (Store.site.realMoney && Store.signedIn){ ui.homeTab = 'real'; if (ui.real && !ui.realLoading && Date.now() - (ui.realTs || 0) > 15000){ ui.real = null; ui.realReq = null; } return vReal(); }
+  if (Store.site.realMoney && Store.signedIn){ ui.homeTab = 'real'; if (ui.real && !ui.realLoading && Date.now() - (ui.realTs || 0) > 15000){ ui.real = null; ui.realReq = null; } return vReal() + checkCard() + proToolsRow(); }
   if (Store.site.realMoney && Store.signedIn && Store.get('portfolios', Store.myPid)){
     const tabs = `<div class="seg" style="margin-bottom:16px"><button class="${ui.homeTab !== 'real' ? 'on' : ''}" data-act="hometab" data-k="practice">Practice</button><button class="${ui.homeTab === 'real' ? 'on' : ''}" data-act="hometab" data-k="real">${acctName()}</button></div>`;
-    return tabs + (ui.homeTab === 'real' ? vReal() : vPracticeHome('portfolio'));
+    return tabs + (ui.homeTab === 'real' ? vReal() : vPracticeHome('portfolio')) + checkCard() + proToolsRow();
   }
-  return vPracticeHome('portfolio');
+  return vPracticeHome('portfolio') + (Store.signedIn && !Store.site.demoSite ? checkCard() + proToolsRow() : '');
 }
 
 function vPracticeHome(which = 'home'){
@@ -88,7 +88,7 @@ ${sec('Holdings', `<div class="list">${hold.length ? hold.map(h => { const px = 
   ${sec('Trending on Pocket', tr.length ? `<div class="list">${tr.map(trendRow).join('')}</div>` : '', '<span class="muted small">Member activity this week</span>')}
   ${sec('Your watchlist', watch.length ? `<div class="list">${watch.map(sym => stockRow(sym)).join('')}</div>` : '')}
   ${exp}
-  ${!Store.isPro() ? `<div class="banner" style="margin-top:16px"><div style="flex:1"><b>Upgrade to Pro</b><div class="small">Join groups as a full member, copy investors, and see how you track your group. $9.99 a month.</div></div><button class="btn sm" data-act="upgrade">See Pro</button></div>` : ''}
+  ${!Store.isPro() ? `<div class="banner" style="margin-top:16px"><div style="flex:1"><b>Upgrade to Pro</b><div class="small">Join groups as a full member, copy investors, and trade in linked accounts. ${billingOn() && Store.billing.trialDays ? `Free for ${Store.billing.trialDays} days, then ${planPrice('pro', 'month')}.` : planPrice('pro', 'month') + '.'}</div></div><button class="btn sm" data-act="upgrade">${billingOn() && Store.billing.trialDays ? 'Try it free' : 'See Pro'}</button></div>` : ''}
   ${groups.length ? `<a class="panel" href="#/digest" style="display:flex;gap:14px;align-items:center;padding:16px 18px;margin-top:26px;color:var(--text)"><span class="avatar" style="background:var(--ember);color:#1b1206;border-radius:12px">7d</span><div class="grow"><b>Your weekly digest</b><div class="small muted">Group trades, your copy rate, open votes and how you track your groups</div></div><span class="small">Open</span></a>` : ''}
   ${sec('Markets', `<div class="list">${marketRows(3)}</div>`, '<a class="small" href="#/markets">All stocks</a>')}
   <p class="hint" style="margin-top:22px">${disclose()}</p>`;

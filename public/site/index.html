@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pocket Investing: Investing, right in your pocket.</title>
-<meta name="description" content="Pocket Investing is the free investing app where you can follow real investors and invest as a group.">
+<meta name="description" content="Invest on your own, copy investors you trust, or invest together with friends and your club. Brokerage accounts at Alpaca, member FINRA/SIPC.">
 <meta property="og:title" content="Pocket Investing">
 <meta property="og:image" content="https://pocketinvesting.com/site/img/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
-<meta property="og:description" content="Investing, right in your pocket. Trade free. Follow real investors. Invest together as a group.">
+<meta property="og:description" content="Investing, right in your pocket. Invest on your own, copy investors you trust, or invest together with your club.">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -131,28 +131,43 @@ header.top .brand{ white-space:nowrap; flex-shrink:0; margin-right:12px }
 .founder blockquote{ margin:0 }
 .founder blockquote p{ font:500 clamp(20px, 2.4vw, 26px)/1.45 var(--f-head); color:var(--ink); margin:0 }
 .founder figcaption{ margin-top:18px; color:var(--muted); font-size:16px }
+
+/* batch 7 */
+section.trust{ border-top:1px solid var(--line); padding:26px 0 } .trust ul{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(4, 1fr); gap:20px }
+.trust li b{ display:block; font:600 16px var(--f-head); color:var(--ink) } .trust li span{ color:var(--muted); font-size:14.5px }
+@media (max-width:860px){ .trust ul{ grid-template-columns:1fr 1fr } } @media (max-width:480px){ .trust ul{ grid-template-columns:1fr } }
+.howstep img{ aspect-ratio:585/1266 }
+.shots{ display:grid; grid-template-columns:repeat(3, 1fr); gap:22px; margin-top:44px }
+.shots figure{ margin:0 } .shots img{ width:100%; height:auto; border-radius:18px; border:1px solid var(--line); display:block; aspect-ratio:585/1000; object-fit:cover; object-position:top; box-shadow:0 20px 40px -30px rgba(20,33,61,.45) }
+.shots figcaption{ margin-top:14px; color:var(--muted); font-size:15.5px } .shots figcaption b{ display:block; color:var(--ink); font:600 18px var(--f-head); margin-bottom:4px }
+@media (max-width:860px){ .shots{ grid-template-columns:1fr; max-width:420px } }
+ul.minis{ list-style:none; padding:0; margin:40px 0 0; display:grid; grid-template-columns:repeat(4, 1fr); gap:24px }
+ul.minis li{ border-top:2px solid var(--ink); padding-top:14px; color:var(--muted); font-size:15px } ul.minis b{ display:block; color:var(--ink); font:600 17px var(--f-head); margin-bottom:4px }
+@media (max-width:860px){ ul.minis{ grid-template-columns:1fr 1fr } } @media (max-width:520px){ ul.minis{ grid-template-columns:1fr } }
+.learnrow{ display:grid; grid-template-columns:1.2fr .8fr; gap:56px; align-items:center } .learnrow img{ width:min(300px, 100%); height:auto; justify-self:center; box-shadow:0 20px 40px -30px rgba(20,33,61,.45); border-radius:18px; border:1px solid var(--line); aspect-ratio:585/1000; object-fit:cover; object-position:top }
+@media (max-width:860px){ .learnrow{ grid-template-columns:1fr; gap:28px } }
+@media (max-width:600px){ .howgrid, .shots{ display:flex; overflow-x:auto; scroll-snap-type:x mandatory; gap:14px; max-width:none; padding-bottom:8px; -webkit-overflow-scrolling:touch } .howstep, .shots figure{ flex:0 0 80%; scroll-snap-align:start } .howstep img{ aspect-ratio:585/1000 } .learnrow img{ width:min(260px, 100%) } }
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
   <a class="brand" href="#top" aria-label="Pocket Investing home"><img src="/icons/icon-192.png" alt="">Pocket Investing</a>
-  <nav class="links" aria-label="Sections"><a href="#how-it-works">How it works</a><a href="#ways" class="mid-hide">Ways to invest</a><a href="#clubs">Clubs</a><a href="#leaders">Creators</a><a href="#control" class="mid-hide">Safety</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href="https://app.pocketinvesting.com">Sign in</a></nav>
+  <nav class="links" aria-label="Sections"><a href="/site/features.html">Features</a><a href="#how-it-works" class="mid-hide">How it works</a><a href="#clubs">Groups &amp; clubs</a><a href="#pro" class="mid-hide">Pro tools</a><a href="#control">Safety</a><a href="#pricing">Pricing</a><a href="/site/help/">Help</a><a href="https://app.pocketinvesting.com">Sign in</a></nav>
   <a class="btn secondary" href="https://demo.pocketinvesting.com">Try the demo</a>
-  <a class="btn primary" href="#invite"><span class="long">Request an invite</span><span class="short">Get an invite</span></a>
+  <a class="btn primary" href="#invite"><span class="long">Request early access</span><span class="short">Early access</span></a>
 </div></header>
 
 <main id="top">
 <section class="hero"><div class="wrap">
   <div>
     <h1>Investing, right in your pocket.</h1>
-    <p class="lede">Trade free. Follow real investors. Invest together as a group.</p>
-    <div class="ctas"><a class="btn primary" href="#invite">Request a beta invite</a><a class="btn secondary" href="https://demo.pocketinvesting.com">Try the demo</a></div>
-    <p class="fine">Beta accounts use practice money, and everything is free. At launch, trading in your own account is commission-free; regulatory and other fees may apply.</p>
-    <p class="fine fine-next">iPhone and Android apps coming soon. Connecting your existing brokerage account is coming soon too.</p>
+    <p class="lede">Invest on your own, copy investors you trust, or invest together with friends and your club. All in one app, with your money at a registered broker.</p>
+    <div class="ctas"><a class="btn primary" href="#invite">Request early access</a><a class="btn secondary" href="https://demo.pocketinvesting.com">Try the demo</a></div>
+    <p class="fine">Real-money accounts are opening to early-access members first. Brokerage accounts are held at Alpaca Securities LLC, member FINRA/SIPC. Trading in your own account is commission-free; regulatory and other fees may apply.</p>
   </div>
-  <div class="phone" role="img" aria-label="The Pocket Investing app showing a trade request waiting for approval">
+  <div class="phone" role="img" aria-label="The Pocket Investing app showing a copied trade waiting for approval">
     <div class="screen">
-      <div class="bar"><span>9:41</span><span>Practice account</span></div>
+      <div class="bar"><span>9:41</span><span>Your account</span></div>
       <div class="val">$24,318.40</div><div class="chg">+$212.06 today</div>
       <div class="hold"><span><b>KO</b> Coca-Cola</span><span>$4,120.50</span></div>
       <div class="hold"><span><b>SPY</b> S&amp;P 500 ETF</span><span>$9,872.10</span></div>
@@ -167,33 +182,43 @@ header.top .brand{ white-space:nowrap; flex-shrink:0; margin-right:12px }
     </div>
   </div>
 </div></section>
+
+<section class="trust" aria-label="At a glance"><div class="wrap">
+  <ul>
+    <li><b>Your own brokerage account</b><span>At Alpaca, member FINRA/SIPC, in your name</span></li>
+    <li><b>Link the accounts you have</b><span>See your other brokerages in one place</span></li>
+    <li><b>You approve every copy</b><span>Nothing copies into your account on its own</span></li>
+    <li><b>Commission-free</b><span>Trading in your own account</span></li>
+  </ul>
+</div></section>
+
 <section class="band" id="how-it-works"><div class="wrap">
   <h2>How it works</h2>
   <div class="howgrid">
-    <figure class="howstep"><img src="/site/img/how-1.jpg" alt="Pocket app screen: Open your account" loading="lazy" width="390" height="760">
-      <figcaption><b><span class="hownum" aria-hidden="true">1</span>Open your account</b> <span class="soon">Real money coming soon</span><br>Sign up, link your bank and add money. Brokerage by Alpaca, a registered broker-dealer.<br><a href="https://demo.pocketinvesting.com/#/portfolio">See it in the demo →</a></figcaption></figure>
-    <figure class="howstep"><img src="/site/img/how-2.jpg" alt="Pocket app screen: Invest your way" loading="lazy" width="390" height="760">
-      <figcaption><b><span class="hownum" aria-hidden="true">2</span>Invest your way</b><br>Trade on your own, or follow an investor and approve each copied trade with one tap.<br><a href="https://demo.pocketinvesting.com/#/u/demo_maya">See it in the demo →</a></figcaption></figure>
-    <figure class="howstep"><img src="/site/img/how-3.jpg" alt="Pocket app screen: Invest together" loading="lazy" width="390" height="760">
-      <figcaption><b><span class="hownum" aria-hidden="true">3</span>Invest together</b><br>Start or join a group, vote on trades, and see everyone's share. Pooled clubs keep the books for you.<br><a href="https://demo.pocketinvesting.com/#/groups">See it in the demo →</a></figcaption></figure>
-    <figure class="howstep"><img src="/site/img/how-4.jpg" alt="Pocket app screen: Stay in control" loading="lazy" width="390" height="760">
-      <figcaption><b><span class="hownum" aria-hidden="true">4</span>Stay in control</b><br>Approvals, alerts and statements, with nothing traded without your OK.<br><a href="https://demo.pocketinvesting.com/#/stock/AAPL">See it in the demo →</a></figcaption></figure>
+    <figure class="howstep"><img src="/site/img/app-accounts.jpg" alt="Pocket app: all your accounts together, an Alpaca account and a linked Webull account" loading="lazy" width="585" height="1266">
+      <figcaption><b><span class="hownum" aria-hidden="true">1</span>Open or link your account</b><br>Open a brokerage account at Alpaca in minutes, or link the accounts you already have at other brokerages.</figcaption></figure>
+    <figure class="howstep"><img src="/site/img/app-copy.jpg" alt="Pocket app: a copied trade from Riley waiting for approval, sized to your account" loading="lazy" width="585" height="1266">
+      <figcaption><b><span class="hownum" aria-hidden="true">2</span>Invest your way</b><br>Trade on your own, or follow an investor and approve each copied trade with one tap.</figcaption></figure>
+    <figure class="howstep"><img src="/site/img/app-votes.jpg" alt="Pocket app: a group voting on a trade idea" loading="lazy" width="585" height="1266">
+      <figcaption><b><span class="hownum" aria-hidden="true">3</span>Invest together</b><br>Start or join a group, pitch ideas and vote on trades. Your club's books, meetings and records live in one place.</figcaption></figure>
+    <figure class="howstep"><img src="/site/img/app-money.jpg" alt="Pocket app: money tools showing all accounts, uninvested cash and sectors" loading="lazy" width="585" height="1266">
+      <figcaption><b><span class="hownum" aria-hidden="true">4</span>See the whole picture</b><br>Every account together: holdings, cash, dividends, gains and taxes, with alerts when something needs you.</figcaption></figure>
   </div>
-  <p class="howlabel">Shown with sample data. Sample people and results aren't real.</p>
+  <p class="howlabel">Shown with sample data. Sample people and results aren't real. <a href="https://demo.pocketinvesting.com">Try the demo</a>, no account needed.</p>
 </div></section>
 
 <section class="band" id="ways"><div class="wrap">
   <div class="intro"><h2>Three ways to invest, in one app.</h2><p>Use one, or all three. None of them requires the others.</p></div>
   <div class="ways">
     <div><div class="mini" aria-hidden="true"><div class="r"><b>SPY</b><span>$9,872.10</span></div><div class="r"><b>KO</b><span>$4,120.50</span></div><div class="r"><span>Watching</span><span>COST, AMD</span></div></div>
-      <h3>On your own</h3><p>Trade stocks and ETFs, build a watchlist, and follow the news for what you own. Practice first with no money at risk.</p></div>
+      <h3>On your own</h3><p>Trade stocks and ETFs, including fractional shares. Build a watchlist, set price alerts and follow the news on what you own. Practice with simulated money whenever you like.</p></div>
     <div><div class="mini" aria-hidden="true"><div>Maya Chen bought <b>MSFT</b></div><div style="color:var(--muted)">Your copy: 2.1 shares, $891</div><div class="chip"><span>Approve</span><span>Skip</span></div></div>
-      <h3>Copy investors you trust</h3><p>Follow investors and see their track records. When they trade, you get a request sized to your account, and nothing happens until you approve it.</p></div>
+      <h3>Copy investors you trust</h3><p>See each investor's track record, how much they swing and how often they trade. When they trade, you get a request sized to your account, and nothing happens until you approve it.</p></div>
     <div><div class="mini" aria-hidden="true"><div><b>Buy COST</b>, proposed by Dan</div><div class="tally"><i></i></div><div style="color:var(--muted)">6 yes, 1 no. Passed.</div></div>
-      <h3>Invest together</h3><p>Start or join a group with roles, proposals and votes. The Lead Trader’s trades reach members as approval requests, or a club can pool its money and trade by vote.</p></div>
+      <h3>Invest together</h3><p>Start or join a group with roles, proposals and votes. The Lead Trader's trades reach members as approval requests, and every member keeps their own account.</p></div>
   </div>
   <ol class="steps" aria-label="How copying works">
-    <li><h3>A trade is placed</h3><p>By an investor you copy, or your group’s Lead Trader.</p></li>
+    <li><h3>A trade is placed</h3><p>By an investor you copy, or your group's Lead Trader.</p></li>
     <li><h3>You get a request</h3><p>Sized to your own account, with a notification on your phone.</p></li>
     <li><h3>You decide</h3><p>Approve it, take half, or skip it. The choice is always yours.</p></li>
     <li><h3>It fills in your account</h3><p>Every trade is recorded and shows up on your statements.</p></li>
@@ -201,20 +226,42 @@ header.top .brand{ white-space:nowrap; flex-shrink:0; margin-right:12px }
 </div></section>
 
 <section class="band clubs" id="clubs"><div class="wrap">
-  <div class="intro"><h2>Run your investment club on Pocket Investing.</h2><p>Clubs have run on spreadsheets, email threads and a shared brokerage login for decades. Pocket keeps the money, the decisions and the records together.</p></div>
+  <div class="intro"><h2>Run your group or investment club on Pocket.</h2><p>Clubs have run on spreadsheets, email threads and a shared brokerage login for decades. Pocket keeps the decisions, the books and the records together.</p></div>
   <div class="feat">
-    <div><h3>Pooled club accounts</h3><p>Members add money and own units of the club. Every trade is decided by a member vote.</p></div>
-    <div><h3>Club books</h3><p>Unit values, dues and withdrawals, with a Treasurer role and a monthly close that a second officer signs off.</p></div>
-    <div><h3>Meetings and votes</h3><p>A live agenda with open votes, what changed since last time, attendance and minutes.</p></div>
-    <div><h3>Ideas and research</h3><p>A shared watchlist and stock studies that turn into proposals when the group is ready.</p></div>
-    <div><h3>Statements and tax worksheets</h3><p>Monthly statements for every member and K-1 worksheets for your club’s tax preparer.</p></div>
-    <div><h3>Money controls</h3><p>Two approvals on every withdrawal, and nobody approves their own. Every change is logged.</p></div>
+    <div><h3>Proposals and votes</h3><p>Pitch an idea, set the quorum, and vote. Passed trades reach members as approval requests, and group rules are checked before anything goes out.</p></div>
+    <div><h3>Roles that fit your club</h3><p>Owner, Admin, Lead Trader, Treasurer, Analyst and more, with stand-ins when someone's away.</p></div>
+    <div><h3>Meetings</h3><p>A live agenda with open votes, what changed since last time, attendance and minutes.</p></div>
+    <div><h3>Club books</h3><p>Unit values, dues and withdrawals, with a monthly close a second officer signs off, member statements and K-1 worksheets for your tax preparer.</p></div>
+    <div><h3>Documents</h3><p>A shared vault for your agreement, minutes and tax files, plus draft templates to start from.</p></div>
+    <div><h3>Channels and challenges</h3><p>Topic channels, a shared watchlist, stock studies, and friendly practice-money challenges against other groups.</p></div>
   </div>
-  <p class="note">Pooled club accounts use practice money during the beta. Clubs that keep their money at their own brokerage can use the books, meetings and statements today.</p>
+  <p class="note">Pocket doesn't hold club money. Members invest in their own accounts, and clubs that keep a shared account at their own brokerage use Pocket for the books, votes and records.</p>
+</div></section>
+
+<section class="band" id="pro"><div class="wrap">
+  <div class="intro"><p class="kicker">Pocket Pro</p><h2>Tools that work across all your accounts.</h2><p>Pro brings your Alpaca account and linked brokerages together, and gives you the full picture before you decide.</p></div>
+  <div class="shots">
+    <figure><img src="/site/img/app-auto.jpg" alt="Pocket app: auto-invest with a monthly S&amp;P 500 buy and a target mix" loading="lazy" width="585" height="1266"><figcaption><b>Auto-invest</b>Scheduled buys and a target mix you set. Pocket shows you the orders to rebalance, or places them if you choose.</figcaption></figure>
+    <figure><img src="/site/img/app-profile.jpg" alt="Pocket app: an investor's profile and track record" loading="lazy" width="585" height="1266"><figcaption><b>Full track records</b>Every month since an investor started, their worst drop, swings and win rate. Compare up to three side by side.</figcaption></figure>
+    <figure><img src="/site/img/app-household.jpg" alt="Pocket app: a household view of two people's accounts" loading="lazy" width="585" height="1266"><figcaption><b>Household</b>See your accounts together with a partner. Each of you chooses what to share.</figcaption></figure>
+  </div>
+  <ul class="minis">
+    <li><b>Money tools</b>Idle cash, dividend income, sectors and top holdings across every account.</li>
+    <li><b>Gains and taxes</b>Tax lots, realized gains, wash-sale warnings across brokerages and a CSV for your preparer.</li>
+    <li><b>Insider trades and reminders</b>Form 4 alerts, earnings reminders and a news digest on what you own.</li>
+    <li><b>Trade journal and strategies</b>Notes on why you bought, and extra practice portfolios to test ideas.</li>
+  </ul>
+  <p class="howlabel"><a href="/site/features.html">See every feature →</a></p>
+</div></section>
+
+<section class="band" id="learn"><div class="wrap learnrow">
+  <div class="intro"><h2>Learn as you go.</h2><p>Short lessons with a quick quiz, from what a stock is to how taxes work. Make public price calls and see your record, start a practice-money league with friends, and see what's trending with members this week.</p>
+    <p class="howlabel">Lessons are general education, not advice about your situation.</p></div>
+  <img src="/site/img/app-learn.jpg" alt="Pocket app: a list of eight short lessons" loading="lazy" width="585" height="1266">
 </div></section>
 
 <section class="band" id="leaders"><div class="wrap invite">
-  <div class="intro"><p class="kicker">For creators &amp; leaders</p><h2>Your followers already ask what you’re buying.</h2><p>Show them on Pocket Investing, trade by trade, and build a group around your investing. Your followers choose whether to copy each trade.</p>
+  <div class="intro"><p class="kicker">For creators &amp; leaders</p><h2>Your followers already ask what you're buying.</h2><p>Show them on Pocket Investing, trade by trade, and build a group around your investing. Your followers choose whether to copy each trade.</p>
     <p><button class="btn primary" type="button" id="lead-open" aria-expanded="false" aria-controls="lf">Become a Founding Leader</button></p></div>
   <form id="lf" novalidate hidden aria-label="Founding Leader application">
     <div class="two"><label>Your name<input name="name" autocomplete="name" required maxlength="80"></label><label>Email<input name="email" type="email" autocomplete="email" required maxlength="160"></label></div>
@@ -230,51 +277,55 @@ header.top .brand{ white-space:nowrap; flex-shrink:0; margin-right:12px }
 </div></section>
 
 <section class="band" id="founder"><div class="wrap">
-  <figure class="founder"><blockquote><p>“I’m a finance executive who helped scale a company from zero. I’ve watched friends and family want to invest but not know who to trust, so I’m building the investing app I wanted: one where you can see what real investors do, and decide together.”</p></blockquote>
+  <figure class="founder"><blockquote><p>"I'm a finance executive who helped scale a company from zero. I've watched friends and family want to invest but not know who to trust, so I'm building the investing app I wanted: one where you can see what real investors do, and decide together."</p></blockquote>
   <figcaption>Andrew Manke, Founder and CEO, Pocket Investing</figcaption></figure>
 </div></section>
 
 <section class="band" id="control"><div class="wrap control">
-  <div class="intro"><h2>You stay in control.</h2><p>Social investing shouldn’t mean handing someone else the keys.</p></div>
+  <div class="intro"><h2>You stay in control.</h2><p>Social investing shouldn't mean handing someone else the keys.</p><p class="howlabel"><a href="/site/security.html">How we protect your account →</a></p></div>
   <ul class="checks">
-    <li><b>Your money, your call</b><span>You choose who to follow and how copying works. Today, every copied and group trade arrives as a request: you approve, take half, or skip.</span></li>
-    <li><b>Two-step sign-in</b><span>Protect your account with an authenticator app. Club officers are required to use it.</span></li>
-    <li><b>Private groups stay private</b><span>A group’s posts, votes and records are visible only to its members.</span></li>
-    <li><b>Your money stays with a broker</b><span>When real-money accounts launch, they’ll be held at a registered broker-dealer. Pocket Investing won’t hold your money.</span></li>
+    <li><b>Your money stays with a broker</b><span>Your account is at Alpaca Securities LLC, member FINRA/SIPC, in your name. Pocket never holds your money.</span></li>
+    <li><b>You approve every copy</b><span>Copied and group trades arrive as requests: approve, take half, or skip. Auto-invest only places the orders you set up, and you can pause it any time.</span></li>
+    <li><b>Two-step sign-in</b><span>Required for real-money accounts, with fresh codes for withdrawals and bank changes.</span></li>
+    <li><b>You choose who sees what</b><span>Show each trade to everyone, your followers, or only you. Linked accounts are visible only to you.</span></li>
+    <li><b>Facts, not advice</b><span>Track records show their time period, sample data is labeled, and nothing on Pocket is a recommendation.</span></li>
   </ul>
 </div></section>
 
 <section class="band" id="pricing"><div class="wrap">
-  <div class="intro"><h2>Free to start.</h2><p>Trading in your own account is free. Pay when you want to copy investors, join groups as a full member, or run a group.</p></div>
+  <div class="intro"><h2>Free to start.</h2><p>Trading in your own account is free. Upgrade when you want to copy with real money, use the tools across your accounts, or run a group.</p></div>
   <div class="plans">
-    <div class="plan"><h3>Free</h3><div class="price">$0</div><div class="per">forever</div><ul><li>Trade in your own account</li><li>Deposits, statements and tax documents</li><li>Follow investors, alerts and posting</li><li>Watch groups as an observer</li></ul></div>
-    <div class="plan"><h3>Pro</h3><div class="price">$9.99</div><div class="per">a month, or $99 a year</div><ul><li>Copy investors, with approval on every trade</li><li>Full group membership and voting</li><li>Recurring buys and advanced statements</li></ul></div>
-    <div class="plan"><h3>Group Pro</h3><div class="price">$19.99</div><div class="per">a month, per group</div><ul><li>Run a group or investment club</li><li>Roles, proposals and voting rules</li><li>Club books, meetings and member statements</li></ul></div>
+    <div class="plan"><h3>Free</h3><div class="price">$0</div><div class="per">forever</div><ul><li>Trade in your own account</li><li>Link your other brokerages</li><li>Practice money, copying and leagues</li><li>Follow investors, alerts, lessons and posting</li><li>Statements and tax documents</li></ul></div>
+    <div class="plan"><h3>Pro</h3><div class="price">$9.99</div><div class="per">a month, or $99 a year</div><ul><li>Copy investors with real money, approving every trade</li><li>Money tools, gains and taxes across accounts</li><li>Auto-invest and rebalancing</li><li>Full track records and compare</li><li>Full group membership and voting</li></ul></div>
+    <div class="plan"><h3>Group Pro</h3><div class="price">From $19.99</div><div class="per">a month, per group, by size</div><ul><li>Run a group or investment club</li><li>Roles, proposals and voting rules</li><li>Club books, meetings, statements and K-1 worksheets</li><li>Split the cost among members</li></ul></div>
   </div>
-  <p class="beta-note">Everything is free during the beta.</p>
+  <p class="beta-note">Founding members get 50% off their first year of Pro or Group Pro. <a href="/site/pricing.html">Compare plans</a> · <a href="/site/features.html">All features</a></p>
 </div></section>
 
 <section class="band" id="faq"><div class="wrap">
   <div class="intro"><h2>Questions</h2></div>
   <div class="faq">
-    <details><summary>Is this real money?</summary><p>Not yet. During the beta, every account uses practice money, so you can learn the app and try groups with nothing at risk. Real-money accounts come next, held at a registered broker-dealer.</p></details>
-    <details><summary>Will anyone trade in my account automatically?</summary><p>Never without your permission. Today, every copied trade waits for your approval: when someone you copy trades, or your group’s Lead Trader does, you get a request sized to your account. You choose who to follow and how copying works.</p></details>
-    <details><summary>How does Pocket Investing make money?</summary><p>Trading on your own is free. We earn money from Pro and Group Pro subscriptions, and from our brokerage partnership once real-money accounts launch. We don’t charge commissions on your own trades.</p></details>
-    <details><summary>Can my investment club use Pocket Investing?</summary><p>Yes. Your club can keep its books, run meetings and votes, and send members statements here. Pooled club accounts are available with practice money during the beta.</p></details>
-    <details><summary>Does Pocket Investing give investment advice?</summary><p>No. Pocket Investing is a place to invest, share ideas and decide together. Track records and studies are information, not recommendations, and past results don’t predict future returns.</p></details>
-    <details><summary>How do I get in?</summary><p>The beta is invite only. Request an invite below, or join through a link from a member of a group. You can also try the demo right away, no account needed: it uses sample people and simulated prices.</p></details>
+    <details><summary>Is this real money?</summary><p>Yes. Real-money accounts are brokerage accounts at Alpaca Securities LLC, member FINRA/SIPC, in your name, and they're opening to early-access members first. You can also practice with simulated money any time, with nothing at risk.</p></details>
+    <details><summary>Can I use the brokerage account I already have?</summary><p>Yes. Link accounts at other brokerages to see everything in one place. You sign in with your broker on their own secure page, so Pocket never sees your brokerage password.</p></details>
+    <details><summary>Will anyone trade in my account automatically?</summary><p>No. When someone you copy trades, or your group's Lead Trader does, you get a request sized to your account, and nothing happens until you approve it. If you set up auto-invest, Pocket places only the orders you chose, and you can pause it any time.</p></details>
+    <details><summary>How does Pocket Investing make money?</summary><p>From Pro and Group Pro subscriptions, and from our brokerage partnerships. If you open an account through a partner brokerage link in the app, that partner may pay Pocket. We don't charge commissions on your own trades.</p></details>
+    <details><summary>Can my investment club use Pocket Investing?</summary><p>Yes. Your club can run proposals and votes, meetings and minutes, keep its books and documents, and send members statements. Pocket doesn't hold club money.</p></details>
+    <details><summary>Does Pocket Investing give investment advice?</summary><p>No. Pocket Investing is a place to invest, share ideas and decide together. Track records and studies are information, not recommendations, and past results don't predict future returns.</p></details>
+    <details><summary>How do I get in?</summary><p>Request early access below, or join through a link from a member of a group. You can try the demo right away, no account needed: it uses sample people and simulated prices.</p></details>
   </div>
+  <p class="howlabel"><a href="/site/faq.html">More questions →</a> · <a href="/site/help/">Help guide →</a></p>
 </div></section>
 
 <section class="band" id="invite"><div class="wrap invite">
-  <div class="intro"><h2>Join the beta.</h2><p>Tell us a little about how you invest, and we’ll send an invite when there’s room. Bringing a club or a group of friends? Say so, and we’ll get you in together.</p></div>
+  <div class="intro"><h2>Request early access.</h2><p>Tell us a little about how you invest, and we'll email you when your spot opens. Bringing a club or a group of friends? Say so, and we'll get you in together.</p></div>
   <form id="f" novalidate>
     <div class="two"><label>Your name<input name="name" autocomplete="name" required maxlength="80"></label><label>Email<input name="email" type="email" autocomplete="email" required maxlength="160"></label></div>
-    <label>How do you want to invest?<select name="how" id="how"><option value="own">On my own</option><option value="copy">Copying other investors</option><option value="group">With friends or family</option><option value="club">With an investment club</option></select></label>
+    <div class="two"><label>How do you want to invest?<select name="how" id="how"><option value="own">On my own</option><option value="copy">Copying other investors</option><option value="group">With friends or family</option><option value="club">With an investment club</option></select></label>
+    <label>Start with<select name="wants"><option value="real">A real-money account</option><option value="link">Linking my brokerage account</option><option value="practice">Practice money first</option></select></label></div>
     <label id="sizeL" hidden>How many people?<select name="clubSize"><option value="">Choose one</option><option>2–5</option><option>6–15</option><option>16–30</option><option>More than 30</option></select></label>
     <label>Anything we should know? <span style="color:var(--muted);font-weight:400">Optional</span><textarea name="note" rows="3" maxlength="500"></textarea></label>
     <div class="hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
-    <button class="btn primary" type="submit">Request an invite</button>
+    <button class="btn primary" type="submit">Request early access</button>
     <div id="bot" style="margin:6px 0 10px"></div>
     <p class="msg" id="msg" role="status" aria-live="polite"></p>
   </form>
@@ -282,12 +333,11 @@ header.top .brand{ white-space:nowrap; flex-shrink:0; margin-right:12px }
 </main>
 
 <footer><div class="wrap">
-  <div class="row"><a class="brand" href="#top"><img src="/icons/icon-192.png" alt="">Pocket Investing</a><span><a href="https://demo.pocketinvesting.com">Try the demo</a> &nbsp; <a href="#invite">Request an invite</a> &nbsp; <a href="https://app.pocketinvesting.com">Beta sign in</a> &nbsp; <a href="mailto:support@pocketinvesting.com">Contact</a> &nbsp; <a href="https://app.pocketinvesting.com/#/privacy">Privacy</a> &nbsp; <a href="https://app.pocketinvesting.com/#/terms">Terms</a></span></div>
-  <nav class="footlinks" aria-label="Site"><a href="/site/pricing.html">Pricing</a> <a href="/site/faq.html">FAQ</a> <a href="/site/about.html">About</a> <a href="/site/contact.html">Contact</a> <a href="/site/security.html">Security</a> <a href="/site/disclosures.html">Disclosures</a> <a href="/site/guidelines.html">Community guidelines</a> <a href="/status">Status</a> <a href="https://app.pocketinvesting.com/#/privacy">Privacy</a> <a href="https://app.pocketinvesting.com/#/terms">Terms</a></nav>
-  <p class="legal">Pocket Investing is in beta, and beta accounts use practice money only. Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
+  <div class="row"><a class="brand" href="#top"><img src="/icons/icon-192.png" alt="">Pocket Investing</a><span><a href="https://demo.pocketinvesting.com">Try the demo</a> &nbsp; <a href="#invite">Request early access</a> &nbsp; <a href="https://app.pocketinvesting.com">Sign in</a> &nbsp; <a href="mailto:support@pocketinvesting.com">Contact</a></span></div>
+  <nav class="footlinks" aria-label="Site"><a href="/site/features.html">Features</a> <a href="/site/pricing.html">Pricing</a> <a href="/site/help/">Help</a> <a href="/site/help/clubs.html">Club handbook</a> <a href="/site/faq.html">FAQ</a> <a href="/site/about.html">About</a> <a href="/site/contact.html">Contact</a> <a href="/site/security.html">Security</a> <a href="/site/disclosures.html">Disclosures</a> <a href="/site/guidelines.html">Community guidelines</a> <a href="/status">Status</a> <a href="/site/privacy.html">Privacy</a> <a href="/site/terms.html">Terms</a></nav>
+  <p class="legal">Brokerage services for real-money accounts are provided by Alpaca Securities LLC, member FINRA/SIPC. Real-money accounts are opening to early-access members first; practice accounts use simulated money. Pocket Investing, Inc. is not a broker-dealer or investment adviser and does not provide investment, legal or tax advice. Investing involves risk, including the possible loss of principal. Past performance does not guarantee future results.</p>
   <p class="legal">© <span id="yr">2026</span> Pocket Investing, Inc.<span data-co-addr></span></p>
 </div></footer>
-
 <script>
 document.getElementById('yr').textContent = new Date().getFullYear();
 const how = document.getElementById('how'), sizeL = document.getElementById('sizeL');
@@ -328,7 +378,7 @@ document.getElementById('f').addEventListener('submit', async ev => {
   msg.className = 'msg'; msg.textContent = '';
   if (!data.name.trim()) { msg.className = 'msg err'; msg.textContent = 'Enter your name.'; f.name.focus(); return; }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) { msg.className = 'msg err'; msg.textContent = 'Enter a valid email address.'; f.email.focus(); return; }
-  if (!/(^|\.)pocketinvesting\.com$|^localhost$|^127\.0\.0\.1$/.test(location.hostname)) { msg.className = 'msg ok'; msg.textContent = 'This is a preview. On pocketinvesting.com, this sends your invite request.'; return; }
+  if (!/(^|\.)pocketinvesting\.com$|^localhost$|^127\.0\.0\.1$/.test(location.hostname)) { msg.className = 'msg ok'; msg.textContent = 'This is a preview. On pocketinvesting.com, this sends your early-access request.'; return; }
   btn.disabled = true; btn.textContent = 'Sending…';
   try {
     data.botToken = botToken();
@@ -336,11 +386,11 @@ document.getElementById('f').addEventListener('submit', async ev => {
     const r = await fetch('/api/waitlist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'The request didn\u2019t go through. Try again in a moment.');
-    f.reset(); sizeL.hidden = true; msg.className = 'msg ok'; msg.textContent = 'Thanks, ' + data.name.trim().split(' ')[0] + '. We\u2019ll email you an invite when there\u2019s room in the beta.';
+    f.reset(); sizeL.hidden = true; msg.className = 'msg ok'; msg.textContent = 'Thanks, ' + data.name.trim().split(' ')[0] + '. We\u2019ll email you when your spot opens.';
   } catch (e) {
     msg.className = 'msg err'; msg.textContent = e.message && !/Failed to fetch|NetworkError|Load failed/.test(e.message) ? e.message : 'The request didn\u2019t go through. Check your connection and try again.';
     if (window.turnstile) try { turnstile.reset(); } catch (x) {}
-  } finally { btn.disabled = false; btn.textContent = 'Request an invite'; }
+  } finally { btn.disabled = false; btn.textContent = 'Request early access'; }
 });
 </script>
 </body>

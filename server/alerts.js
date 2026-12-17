@@ -9,9 +9,10 @@ async function migrate(q){
 }
 const dayChange = sym => { const qt = Market.QUOTES[sym]; if (qt && qt.prev && Date.now() - qt.t < 15 * 60000) return qt.p / qt.prev - 1; const a = Market.price(sym, Date.now() - 86400000), b = Market.price(sym); return a ? b / a - 1 : 0; };
 const pctTxt = x => (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(1) + '%';
+const FREE_ALERTS = 3;
 function mount(app, d){
   const { q, wrap, ok, bad, needUser, sendTo, push, db } = d;
-  const say = (uid, title, body, url) => { push.send(db.pool, ['u_' + uid], { title, body, url, tag: 'alert-' + title }).catch(() => {}); sendTo(uid, { type: 'alert', text: title + '. ' + body }); };
+  const say = (uid, title, body, url) => { push.send(db.pool, ['u_' + uid], { title, body, url, tag: 'alert-' + title }, 'alerts').catch(() => {}); sendTo(uid, { type: 'alert', text: title + '. ' + body }); };
   app.get('/api/alerts', wrap(async (req, res) => { const u = await needUser(req, res); if (!u) return;
     const pref = (await q('SELECT watch_moves, threshold FROM alert_prefs WHERE user_id = $1', [u.id])).rows[0] || { watch_moves: false, threshold: 5 };
     ok(res, { alerts: (await q('SELECT id, sym, kind, value, active, created_at, triggered_at, triggered_price FROM price_alerts WHERE user_id = $1 ORDER BY active DESC, created_at DESC LIMIT 100', [u.id])).rows.map(a => ({ ...a, value: Number(a.value), triggered_price: a.triggered_price == null ? null : Number(a.triggered_price) })), watchMoves: pref.watch_moves, threshold: Number(pref.threshold) }); }));
@@ -23,7 +24,11 @@ function mount(app, d){
     if (!Market.MAP[sym]) return bad(res, "That stock isn't available."); if (!kind || !(value > 0)) return bad(res, kind === 'move' ? 'Enter a percentage above zero.' : 'Enter a price above zero.');
     if (kind === 'above' && value <= Market.price(sym)) return bad(res, `${sym} is already at or above that price. Pick a higher price.`);
     if (kind === 'below' && value >= Market.price(sym)) return bad(res, `${sym} is already at or below that price. Pick a lower price.`);
-    if ((await q('SELECT count(*)::int AS n FROM price_alerts WHERE user_id = $1 AND active', [u.id])).rows[0].n >= 50) return bad(res, 'You can have up to 50 active alerts. Remove one to add another.');
+    { const n = (await q('SELECT count(*)::int AS n FROM price_alerts WHERE user_id = $1 AND active', [u.id])).rows[0].n;
+      /* Item 161: three active price alerts on Free, up to 50 with Pro. */
+      const pr = ((await q('SELECT data FROM doc_profiles WHERE id = $1', ['u_' + u.id])).rows[0] || {}).data || {}, pro = pr.kind === 'demo' || pr.plan === 'pro';
+      if (!pro && n >= FREE_ALERTS) return res.status(403).json({ error: `Free accounts can have ${FREE_ALERTS} active price alerts. Remove one, or get Pro for up to 50.`, code: 'pro' });
+      if (n >= 50) return bad(res, 'You can have up to 50 active alerts. Remove one to add another.'); }
     await q('INSERT INTO price_alerts (id, user_id, sym, kind, value) VALUES ($1, $2, $3, $4, $5)', [newId(), u.id, sym, kind, value]); ok(res); }));
   /* Check alerts every minute. */
   async function checkAlerts(){
@@ -58,7 +63,7 @@ function mount(app, d){
       const body = [trades ? `${trades} trade${trades === 1 ? '' : 's'}` : '', opened ? `${opened} vote${opened === 1 ? '' : 's'} opened` : '', joined ? `${joined} new member${joined === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') + '. See the week.';
       for (const m of ms){ const p = ((await q('SELECT data FROM doc_profiles WHERE id = $1', [m.pid])).rows[0] || {}).data || {}, n = p.notif || {};
         if (n.weeklyRecap === false || (n.mutedGroups || []).includes(g.id) || !String(m.pid).startsWith('u_')) continue;
-        push.send(db.pool, [m.pid], { title: `Your week in ${g.data.name || 'your group'}`, body, url: '/#/digest', tag: 'recap-' + g.id }).catch(() => {}); }
+        push.send(db.pool, [m.pid], { title: `Your week in ${g.data.name || 'your group'}`, body, url: '/#/digest', tag: 'recap-' + g.id, gid: g.id }, 'recap').catch(() => {}); }
     }
   }
   setInterval(() => weeklyRecap().catch(e => console.error('recap', e.message)), 15 * 60000);

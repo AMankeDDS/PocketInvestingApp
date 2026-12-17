@@ -84,6 +84,7 @@ function supportSheet(pre = {}){ openModal(`<header><h2>Contact support</h2><but
   <div class="field"><label for="su-b">What happened?</label><textarea class="input" id="su-b" rows="5" maxlength="4000"></textarea></div>
   <label id="su-cw" style="display:none;gap:10px;align-items:flex-start;margin:0 0 12px"><input type="checkbox" id="su-c" style="margin-top:4px"><span class="small">This is a complaint about my brokerage account (orders, transfers or the account itself).</span></label>
   <div class="field"><label for="su-s">Screenshot <span class="muted">(optional)</span></label><input class="input" type="file" id="su-s" accept="image/*"></div>
+  ${Store.isPro() ? '<p class="hint">Pro: your message goes to the front of the line.</p>' : ''}
   <div class="hint" id="su-e" style="color:var(--loss);min-height:1.2em"></div><button class="btn" id="su-go" style="width:100%">Send</button>`, sh => {
   const t = sh.querySelector('#su-t'); t.onchange = () => { sh.querySelector('#su-cw').style.display = t.value === 'money' && Store.site.realMoney ? 'flex' : 'none'; };
   if (pre.topic){ t.value = pre.topic; t.onchange(); } if (pre.body) sh.querySelector('#su-b').value = pre.body;

@@ -60,7 +60,7 @@ function groupRow(g){
   return `<a class="row" href="#/group/${g.id}">${gAvatar(g)}
     <div class="grow"><div class="ellip" style="font-weight:600">${esc(g.name)}${g.featured ? ' <span class="tag ember" style="font-size:10px;padding:1px 6px;vertical-align:2px">Featured</span>' : ''}</div>
       <div class="small muted ellip" style="display:flex;gap:8px;align-items:center;margin-top:3px">${st.html}<span class="ellip">${esc(st.label)}${gs.week ? ', ' + gs.week + ' trade' + (gs.week === 1 ? '' : 's') + ' this week' : ''}</span></div></div>
-    <div class="r"><div class="small num ${g.pooled ? '' : sgn(ret)}">${g.pooled ? 'Pooled' : pct(ret)}</div><div class="small muted">${my ? esc(Store.ROLE_LABEL[my.role]) : (g.membership === 'invite' ? 'Invite only' : 'Open')}</div></div></a>`;
+    <div class="r">${my && groupUnread(g.id) ? `<div><span class="tag ember" aria-label="${groupUnread(g.id)} new posts">${groupUnread(g.id)} new</span></div>` : ''}<div class="small num ${g.pooled ? '' : sgn(ret)}">${g.pooled ? 'Pooled' : pct(ret)}</div><div class="small muted">${my ? esc(Store.ROLE_LABEL[my.role]) : (g.membership === 'invite' ? 'Invite only' : 'Open')}</div></div></a>`;
 }
 
 function vGroups(){
@@ -68,6 +68,7 @@ function vGroups(){
   const others = Store.all('groups').filter(g => !mineIds.has(g.id) && !Store.rulesOf(g).hidden).sort((a, b) => Store.membersOf(b.id).length - Store.membersOf(a.id).length);
   return `<div class="pagehead"><div><h1>Groups</h1><p class="muted">Invest with a group: vote on strategy and copy its Lead Trader, trade by trade.</p></div>${Store.canWrite && Store.get('profiles', Store.myPid) ? `<button class="btn" data-act="newgroup">Create group</button>` : ''}</div>
   ${mine.length ? `<section class="block" style="margin-top:0"><header><h2>Your groups</h2></header><div class="list">${mine.map(groupRow).join('')}</div></section>` : ''}
+  ${Store.signedIn && !Store.site.realMoney && feat('leagues') ? `<a class="banner" href="#/leagues" style="text-decoration:none;margin:0 0 14px"><div style="flex:1"><b>🏆 Leagues</b><div class="small">Compete with friends using practice money, like fantasy football for investing.</div></div><span class="btn sm ghost">Open</span></a>` : ''}
   ${(() => { const rp = (Store.get('profiles', Store.myPid) || {}).riskProfile; const sug = rp ? others.filter(g => g.riskLevel === rp || (rp === 'dividends' && divHeavy(g.leadPid))) : []; return sug.length ? `<section class="block"><header><h2>Suggested for your style</h2><span class="tag">${esc(RISK[rp][0])}</span></header><div class="list">${sug.map(groupRow).join('')}</div></section>` : ''; })()}
   ${(() => { const ints = myInterests(); if (!ints.length) return ''; const { groups } = suggestedForInterests(4); const seen = new Set(); return groups.length ? `<section class="block"><header><h2>Matches your interests</h2><button class="linkbtn small" data-act="interests">Change</button></header><div class="list">${groups.filter(g => !seen.has(g.id) && seen.add(g.id)).map(groupRow).join('')}</div></section>` : ''; })()}
   ${(() => { const fe = others.filter(g => g.featured); return fe.length ? `<section class="block"><header><h2>Featured groups</h2><span class="muted small">Chosen by the Pocket team</span></header><div class="list">${fe.map(groupRow).join('')}</div></section>` : ''; })()}
@@ -83,13 +84,16 @@ function vGroup(gid, tab){
   tab = tab || 'activity';
   const my = Store.membership(gid), role = my && my.role, ms = Store.membersOf(gid);
   const hasMe = !!Store.get('profiles', Store.myPid);
-  const head = `<div class="pagehead"><div>${backLink('#/groups', 'Groups')}<h1 style="margin-top:6px">${esc(g.name)}</h1>
+  /* a deep link to a post in a channel opens that channel */
+  if (tab === 'activity' && route().c){ const lp = Store.get('posts', route().c); if (lp && lp.groupId === gid && lp.channel && !lp.topic){ ui.gchan = ui.gchan || {}; ui.gchan[gid] = lp.channel; } }
+  const head = `${groupBanner(g)}<div class="pagehead"><div>${backLink('#/groups', 'Groups')}<h1 style="margin-top:6px">${esc(g.name)}</h1>
       <p class="muted" style="max-width:62ch">${esc(g.description || '')}</p>
-      ${g.goals ? `<p class="small" style="max-width:62ch;margin:6px 0 0"><b>Our goal:</b> ${esc(g.goals)}</p>` : ''}
+      ${g.goals ? `<p class="small" style="max-width:62ch;margin:6px 0 0"><b>Our goal:</b> ${esc(g.goals)}</p>` : ''}${goalBar(g)}
       ${groupLeaderPanel(g)}
       ${Store.membership(g.id) && Store.membership(g.id).role !== 'observer' ? (() => { const lp = Store.get('portfolios', g.leadPid); const top = lp ? Object.entries(lp.positions || {}).sort((a, b) => b[1].shares * Market.price(b[0]) - a[1].shares * Market.price(a[0])).slice(0, 1).map(([s]) => s) : []; return top.map(s => outlookCard(s, g.id)).join(''); })() : ''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${groupTags(g).map(t => `<button class="tag" data-act="gtag" data-k="${esc(t)}" style="cursor:pointer">${esc(t)}</button>`).join('')}${g.strategy ? `<span class="tag">${esc(g.strategy)}</span>` : ''}<span class="tag">Lead Trader: ${esc(Store.displayName(g.leadPid))}</span>${role ? `<span class="tag blue">You: ${esc(Store.ROLE_LABEL[role])}</span>` : ''}${g.pooled ? '<span class="tag ember">Pooled practice club</span>' : ''}</div>
       ${(() => { const st = stackOf(ms.filter(m => m.role !== 'observer').map(m => m.pid), 5), gs = groupStats(gid); return `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-top:14px" class="small">${st.html}<span><b class="num">${ms.length}</b> ${ms.length === 1 ? 'member' : 'members'}</span><span><b class="num">${gs.trades}</b> trades this month</span>${gs.approval != null ? `<span><b class="num">${Math.round(gs.approval * 100)}%</b> of trade requests copied</span>` : ''}</div>`; })()}</div>
+    ${billingOn() && !g.groupPro ? (role === 'owner' ? `<div class="banner ember" style="margin-top:12px"><div style="flex:1"><b>Group Pro isn't active</b><div class="small">New members can't join until it starts. Members already here keep their seats.</div></div><button class="btn sm" data-act="gplan" data-id="${gid}">Start Group Pro</button></div>` : !role ? '<p class="small muted" style="margin-top:10px">This group isn\'t taking new members right now.</p>' : '') : ''}
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">${joinButton(g, role, hasMe)}
       ${role === 'observer' && !Store.isPro() && Store.canWrite ? `<button class="btn" data-act="join" data-id="${gid}">Become a full member</button>` : ''}
       ${role && Store.canTradeFor(role) && Store.canWrite && !g.pooled ? `<button class="btn ember" data-act="trade" data-gid="${gid}">Trade for the group</button>` : ''}
@@ -98,25 +102,34 @@ function vGroup(gid, tab){
       ${role && Store.canWrite ? `<button class="btn ghost sm" data-act="invite" data-id="${gid}">Invite friends</button>` : ''}
       ${hasMe && Store.canWrite && role !== 'owner' ? `<button class="linkbtn small muted" data-act="report" data-id="${gid}">Report this group</button>` : ''}
       ${Store.canEdit && Store.canWrite ? `<button class="btn ghost sm" data-act="feature" data-id="${gid}" data-k="${g.featured ? '0' : '1'}">${g.featured ? 'Remove from Featured' : 'Feature in Discover'}</button>` : ''}</div></div>`;
-  const tabs = `<nav class="tabs">${[['activity','Activity'],['performance','Performance'],['proposals','Proposals'],['ideas','Ideas'],['meetings','Meetings'],['members','Members']].concat(role && role !== 'observer' ? [['club', 'Club books' + ((clubWaiting().find(w => w.gid === gid) || {}).count ? ' (' + clubWaiting().find(w => w.gid === gid).count + ')' : '')]] : []).concat([['rules', Store.canManage(role) ? 'Settings' : 'Rules']]).map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/group/${gid}/${k}">${l}</a>`).join('')}</nav>`;
+  const tabs = `<nav class="tabs">${[['activity','Activity'],['performance','Performance'],['proposals','Proposals'],['ideas','Ideas'],['meetings','Meetings'],['members','Members']].concat(billingOn() && role === 'owner' ? [['plan', 'Plan' + (g.groupPro ? '' : ' ⚠')]] : []).concat(role && role !== 'observer' ? [['club', 'Club books' + ((clubWaiting().find(w => w.gid === gid) || {}).count ? ' (' + clubWaiting().find(w => w.gid === gid).count + ')' : '')]] : []).concat(role && role !== 'observer' && feat('vault') ? [['vault', 'Documents']] : []).concat([['rules', Store.canManage(role) ? 'Settings' : 'Rules']]).map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/group/${gid}/${k}">${l}</a>`).join('')}</nav>`;
   let body = '';
   if (tab === 'activity'){
     const mine = Store.myPending().filter(r => r.gid === gid);
-    const items = groupItems([gid]);
+    const items = groupItems([gid]).filter(it => it.kind === 'prop' ? !curChannel(g) : inChannel(g, it.p));
     const pin = g.pinned && g.pinned.text ? `<div class="banner" style="margin-bottom:14px;align-items:flex-start"><div style="flex:1"><b>Pinned by ${esc(Store.displayName(g.pinned.by))}</b> <span class="muted small">${ago(g.pinned.ts)} ago</span><div class="small" style="margin-top:4px;white-space:pre-wrap">${esc(g.pinned.text)}</div></div>${Store.canManage(role) && Store.canWrite ? `<button class="btn sm ghost" data-act="pin" data-id="${gid}">Edit</button>` : ''}</div>`
       : (Store.canManage(role) && Store.canWrite ? `<p style="margin:0 0 12px"><button class="btn sm ghost" data-act="pin" data-id="${gid}">Pin an announcement</button></p>` : '');
-    body = `${pin}${reviewCards(g, role)}${suggestionCards(g, role)}${mine.map(approvalCard).join('')}${mine.length ? '<div style="height:16px"></div>' : ''}
-      <div class="list">${role ? composer('g:' + gid, 'Post to the group', 'gpost', `data-gid="${gid}"`) : ''}${items.slice(0, ui.feedLimit).map(it => renderItem(it, false)).join('') || '<div class="empty">No group activity yet.</div>'}</div>${items.length > ui.feedLimit ? '<p style="text-align:center;margin-top:14px"><button class="btn ghost" data-act="more">Show more</button></p>' : ''}`;
+    body = `${pin}${role ? homeScreenNudge() : ''}${pinnedPostHTML(g, role)}${groupNews(g, role)}${reviewCards(g, role)}${suggestionCards(g, role)}${mine.map(approvalCard).join('')}${mine.length ? '<div style="height:16px"></div>' : ''}
+      ${role ? threadsStrip(g, role) : ''}${channelChips(g, role)}
+      <div class="list">${role && canPostHere(g, role) ? composer('g:' + gid, curChannel(g) ? 'Post in #' + ((gChannels(g).find(c => c.id === curChannel(g)) || {}).name || '') : 'Post to the group', 'gpost', `data-gid="${gid}"`).replace('<button class="btn sm" data-act="gpost"', `${Store.canVote(role) ? `<button class="btn sm ghost" data-act="gpoll" data-gid="${gid}" style="margin-left:auto;margin-right:6px">Poll</button>` : ''}<button class="btn sm" data-act="gpost"`) : role ? '<div class="empty small">Only Owners, Admins and Moderators post in this channel.</div>' : ''}${items.slice(0, ui.feedLimit).map(it => renderItem(it, false)).join('') || '<div class="empty">No group activity yet.</div>'}</div>${items.length > ui.feedLimit ? '<p style="text-align:center;margin-top:14px"><button class="btn ghost" data-act="more">Show more</button></p>' : ''}`;
   } else if (tab === 'performance'){
-    body = trackRecord('group', gid) + (g.pooled ? '<p class="hint">A pooled club trades one shared account, so there are no copies to compare.</p>' : `<div style="height:16px"></div>` + perfView(gid, role));
+    body = challengesSection(g, role) + trackRecord('group', gid) + (role && Store.canWrite ? `<p style="margin:-6px 0 14px"><button class="btn sm ghost" data-act="sharecard" data-gid="${gid}">Share a results card</button></p>` : '') + (g.pooled ? '<p class="hint">A pooled club trades one shared account, so there are no copies to compare.</p>' : `<div style="height:16px"></div>` + perfView(gid, role));
   } else if (tab === 'ideas'){
-    body = ideasView(g, role);
+    body = pitchesSection(g, role) + ideasView(g, role);
+  } else if (tab === 'vault'){
+    body = vaultView(g, role);
+  } else if (tab === 'template'){
+    body = role && role !== 'observer' ? templateView(g, route().c) : '<div class="panel empty">Templates are for full members.</div>';
+  } else if (tab === 'thread'){
+    body = role ? vThread(g, role, route().c || '') : '<div class="panel empty">Threads are for members of this group.</div>';
   } else if (tab === 'meetings'){
     body = meetingsView(g, role);
   } else if (tab === 'club'){
     body = role && role !== 'observer' ? clubView(gid, role) : '<div class="panel empty">Club books are for full members of this group.</div>';
   } else if (tab === 'rules'){
-    body = rulesView(g, role);
+    body = rulesView(g, role) + brandingSection(g, role);
+  } else if (tab === 'plan'){
+    body = groupPlanTab(g, role) + (role === 'owner' ? splitOwnerHTML(g) : '');
   } else if (tab === 'proposals'){
     const prs = Store.all('proposals').filter(p => p.gid === gid).sort((a, b) => { const ta = Store.tally(a.id), tb = Store.tally(b.id); return (ta.closed - tb.closed) || b.createdTs - a.createdTs; });
     const R = Store.rulesOf(g);
@@ -125,7 +138,7 @@ function vGroup(gid, tab){
       <div class="list">${prs.map(p => proposalCard(p, role)).join('') || '<div class="empty">No proposals yet.</div>'}</div>`;
   } else {
     const order = ['owner','admin','lead','treasurer','asstTreasurer','member','observer'];
-    body = `${role ? `<div class="panel" style="padding:16px 18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>Your copy size</b><div class="small muted">Share of your capital used when sizing the group's trades for you.</div></div><div class="seg">${[0.5, 1].map(x => `<button class="${(my.copyPct ?? 1) === x ? 'on' : ''}" data-act="copypct" data-gid="${gid}" data-k="${x}">${x * 100}%</button>`).join('')}</div> <button class="btn sm ghost" data-act="copystop" data-gid="${gid}">${my.copyPaused ? 'Copies paused' : my.stopPct ? 'Limit ' + my.stopPct + '%' : 'Protect copies'}</button></div>` : ''}
+    body = `${splitMemberHTML(g, role)}${role ? `<div class="panel" style="padding:16px 18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>Your copy size</b><div class="small muted">Share of your capital used when sizing the group's trades for you.</div></div><div class="seg">${[0.5, 1].map(x => `<button class="${(my.copyPct ?? 1) === x ? 'on' : ''}" data-act="copypct" data-gid="${gid}" data-k="${x}">${x * 100}%</button>`).join('')}</div> <button class="btn sm ghost" data-act="copyctl" data-gid="${gid}">Copy controls</button> <button class="btn sm ghost" data-act="copystop" data-gid="${gid}">${my.copyPaused ? 'Copies paused' : my.stopPct ? 'Limit ' + my.stopPct + '%' : 'Protect copies'}</button></div>` : ''}
       ${(() => { const jr = Store.all('joinRequests').filter(j => j.gid === gid && j.status === 'pending'); return Store.canManage(role) && jr.length ? `<section style="margin-bottom:16px"><header class="pagehead" style="margin:0 0 10px"><h3>Requests to join</h3></header><div class="list">${jr.map(j => `<div class="row">${avatar(j.pid)}<div class="grow">${nameLink(j.pid)}<div class="small muted">Asked ${ago(j.ts)} ago</div></div><button class="btn sm" data-act="joinyes" data-id="${j.id}">Approve</button><button class="btn sm ghost" data-act="joinno" data-id="${j.id}">Decline</button></div>`).join('')}</div></section>` : ''; })()}
       <div class="list">${ms.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role)).map(m => `<div class="row">${avatar(m.pid)}<div class="grow">${nameLink(m.pid)}${badgeChips(m.pid)}<div class="small muted">Joined ${ago(m.joinedTs)} ago${(Store.canManage(role) || role === 'treasurer') && m.role !== 'observer' ? participation(gid, m) : ''}${m.invitedBy ? ' from ' + esc(Store.displayName(m.invitedBy)) + "'s invite" : ''}</div></div>
         ${Store.canManage(role) && m.role !== 'owner' && m.pid !== Store.myPid && Store.canWrite ? `<select class="input" style="width:auto;padding:7px 10px;font-size:14px" data-act="role" data-gid="${gid}" data-pid="${m.pid}" aria-label="Role">${['admin','lead','junior','analyst','risk','moderator','treasurer','asstTreasurer','member','observer'].filter(r => !(Store.get('groups', gid).pooled && (VOTED_ROLES.includes(r) || VOTED_ROLES.includes(m.role)) && r !== m.role)).map(r => `<option value="${r}" ${m.role === r ? 'selected' : ''}>${Store.ROLE_LABEL[r]}</option>`).join('')}</select>${Store.get('groups', gid).pooled ? `<button class="btn sm ghost" data-act="potexit" data-gid="${gid}" data-pid="${m.pid}" aria-label="Exit payout for ${esc(Store.displayName(m.pid))}">Exit payout</button>` : `<button class="btn sm ghost" data-act="rmmember" data-gid="${gid}" data-pid="${m.pid}" aria-label="Remove ${esc(Store.displayName(m.pid))}">Remove</button>`}` : `<span class="tag ${['lead','risk'].includes(m.role) ? 'ember' : ['owner','admin'].includes(m.role) ? 'blue' : ''}">${Store.ROLE_LABEL[m.role]}</span>`}</div>`).join('')}</div>
@@ -169,7 +182,8 @@ function rulesView(g, role){
   <section class="block"><header><h2>Joining</h2></header><div class="list">${row('How people join', { open:'Anyone can join', request:'Request to join, Owner or Admin approves', invite:'Invite link only' }[R.joinMode])}${row('Member limit', R.maxMembers ? R.maxMembers + ' members' : 'No limit')}${row('Minimum account value', R.minAccount ? usd(R.minAccount, 0) : 'None')}${row('Shown in Discover', R.hidden ? 'No, hidden' : 'Yes')}</div></section>
   <section class="block"><header><h2>Voting</h2></header><div class="list">${row('Who can propose', R.proposeRoles.map(x => Store.ROLE_LABEL[x]).join(', '))}${row(term('quorum', 'Quorum'), R.quorum ? Math.round(R.quorum * 100) + '% of members' : 'None')}${row('To pass', R.passRule === 'two-thirds' ? 'Two-thirds of yes and no votes' : 'Majority of yes and no votes')}${row('Default voting period', R.votingDays + ' day' + (R.votingDays === 1 ? '' : 's'))}${row('New members can vote after', R.voteWaitDays ? R.voteWaitDays + ' days' : 'Right away')}</div></section>
   <section class="block"><header><h2>Trading</h2></header><div class="list">${row('Largest trade without a vote', R.maxPositionPct ? Math.round(R.maxPositionPct * 100) + '% of the portfolio' : 'No limit')}${row('Allowed investments', esc(allowed))}${row('Approval window', R.approvalMinutes + ' minutes')}${row('Risk Manager review', R.riskReview ? 'Every group trade' : 'Off')}${row('Starting copy size for new members', R.defaultCopyPct === 1 ? '100%' : '50%')}</div></section>
-  <section class="block"><header><h2>Paid group</h2></header><div class="list">${row('Monthly member fee', '<span class="tag">Available after adviser registration</span>')}</div></section>`;
+  <section class="block"><header><h2>Paid group</h2></header><div class="list">${row('Monthly member fee', '<span class="tag">Available after adviser registration</span>')}</div></section>
+  ${mg ? bridgeHTML(g) : ''}`;
 }
 
 function groupTradeRow(p){
@@ -196,13 +210,13 @@ function groupItems(gids){
 
 function proposalCard(p, role){
   const t = Store.tally(p.id); const tot = Math.max(1, t.cast);
-  const TYPE = { trade:'Trade idea', strategy:'Strategy change', policy:'Policy change', role:'Role change', review:'Risk review' };
+  const TYPE = { trade: p.pitchId ? 'Stock pitch' : 'Trade idea', strategy:'Strategy change', policy:'Policy change', role:'Role change', review:'Risk review', challenge:'Challenge' };
   const canV = Store.canVote(role) && !t.closed && Store.canWrite && !t.waitDays;
   return `<article class="post"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="tag">${TYPE[p.type] || 'Proposal'}</span>
       ${t.closed ? `<span class="tag ${t.result === 'passed' ? 'blue' : ''}">${t.result === 'passed' ? 'Passed' : 'Did not pass'}</span>` : `<span class="tag ember">${timeLeft(p.deadlineTs)}</span>`}</div>
-    <h3 style="margin-top:10px">${esc(p.title)}</h3>${p.details ? `<div class="body">${linkify(p.details)}</div>` : ''}
+    <h3 style="margin-top:10px">${esc(p.title)}</h3>${p.details ? `<div class="body">${richText(p.details, p.mentions)}</div>` : ''}
     ${p.tradeSym ? `<div class="chip" style="display:inline-flex;gap:8px;align-items:center;padding:7px 11px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);font-size:14px;margin:6px 0 8px"><span class="tag ${p.tradeSide === 'sell' ? 'ember' : 'blue'}">${p.tradeSide === 'sell' ? 'Sell' : 'Buy'}</span><a class="sym" href="#/stock/${esc(p.tradeSym)}">${esc(p.tradeSym)}</a><span class="num">${Math.round(p.tradePct * 1000) / 10}% of the portfolio</span></div>` : ''}
-    <div class="small muted">Proposed by ${esc(Store.displayName(p.authorPid))}, ${ago(p.createdTs)} ago</div>
+    <div class="small muted">Proposed by ${esc(Store.displayName(p.authorPid))}, ${ago(p.createdTs)} ago${p.challengeId ? ` · <a href="#/challenge/${esc(p.challengeId)}">See the challenge</a>` : ''}${route().b !== 'thread' ? ' · ' + discussLink(p.gid, p.pitchId ? 'pitch:' + p.pitchId : 'prop:' + p.id) : ''}</div>
     <div class="tally"><div class="y" style="width:${t.yes / tot * 100}%"></div><div class="n" style="width:${t.no / tot * 100}%"></div><div class="a" style="width:${t.abstain / tot * 100}%"></div></div>
     <div class="small num"><span class="gain">${t.yes} yes</span> &nbsp; <span class="loss">${t.no} no</span> &nbsp; <span class="muted">${t.abstain} abstain — ${t.cast} of ${t.eligible} voted${t.rules.quorum ? (t.quorumMet ? ', quorum met' : `, quorum ${Math.round(t.rules.quorum * 100)}% not yet met`) : ''}</span></div>
     ${t.waitDays && !t.closed ? `<div class="small muted" style="margin-top:8px">You can vote in this group in ${t.waitDays} day${t.waitDays === 1 ? '' : 's'}.</div>` : ''}
@@ -223,10 +237,13 @@ function inviteSheet(gid){
   openModal(`<header><h2>Invite friends to ${esc(g.name)}</h2><button class="x" data-close aria-label="Close">×</button></header>
     <p class="muted" style="margin-top:0">Anyone with this link can join${Store.rulesOf(g).joinMode === 'request' ? ' after an Owner or Admin approves them' : ''}. Friends who join from it are credited to you.</p>
     ${g.inviteOff ? `<div class="est" style="display:block"><b>This group's invite link is turned off.</b><div class="small muted" style="margin-top:4px">${mg ? 'Turn it back on to invite people.' : 'Ask an Owner or Admin to turn it back on.'}</div></div>` : `<div style="display:flex;gap:8px"><input class="input" id="iv-l" readonly value="${esc(link)}" aria-label="Invite link" style="font-size:14px"><button class="btn" id="iv-c">Copy</button></div>
-    ${navigator.share ? '<button class="btn ghost" id="iv-s" style="width:100%;margin-top:10px">Share…</button>' : ''}`}
+    ${navigator.share ? '<button class="btn ghost" id="iv-s" style="width:100%;margin-top:10px">Share…</button>' : ''}${qrHTML(link, 'the invite link')}`}
+    ${g.slug ? `<p class="small muted" style="margin-top:10px">Group page: <a href="${esc(groupLinkURL(g))}" target="_blank">${esc(groupLinkURL(g))}</a></p>` : ''}
     <div class="est" style="margin-top:14px"><span>Joined from your invites</span><b class="num">${joined.length}</b></div>
     ${joined.length ? `<div class="list">${joined.map(m => `<div class="row">${avatar(m.pid, 'sm')}<div class="grow">${esc(Store.displayName(m.pid))}</div><span class="small muted">${ago(m.joinedTs)} ago</span></div>`).join('')}</div>` : ''}
+    ${Store.rulesOf(g).joinMode !== 'open' ? observerSeatsHTML(g) : ''}
     ${mg ? `<p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn sm ghost" id="iv-r">Reset the link</button><button class="btn sm ghost" id="iv-o">${g.inviteOff ? 'Turn the link on' : 'Turn the link off'}</button> <span class="hint">A reset gives a new link; old ones stop working.</span></p>` : ''}`, sh => {
+    wireObserverSeats(sh, g);
     const s = sh.querySelector('#iv-s'); if (s) s.onclick = async () => { try { await navigator.share({ title: 'Join ' + g.name + ' on Pocket Investing', text: 'Join my investing group, ' + g.name + ', on Pocket Investing.', url: link }); } catch(e){} };
     const o = sh.querySelector('#iv-o'); if (o) o.onclick = async () => { try { await Store.setInviteLink(gid, !!g.inviteOff); closeModal(); toast(g.inviteOff ? 'Invite link turned on.' : 'Invite link turned off. It stops working right away.'); inviteSheet(gid); } catch(e){ errToast(e); } };
     if (!sh.querySelector('#iv-c')) return;
@@ -293,9 +310,10 @@ function groupSheet(preTag){
     <div class="field"><label for="g-d">Description</label><textarea class="input" id="g-d" maxlength="300" placeholder="What the group invests in and how it decides"></textarea></div>
     <div class="grid2">${tagField('g-tags', preTag ? [preTag] : [])}<div class="field"><label for="g-goal">Group goal (optional)</label><input class="input" id="g-goal" maxlength="300" placeholder="e.g. Grow dividend income every year"></div></div>
     <div class="field"><label for="g-m">Who can join</label><select class="input" id="g-m"><option value="open">Anyone</option><option value="request">Request to join, I approve</option><option value="invite">Invite link only</option></select><span class="hint">You can set rules, limits and roles in the group's Settings tab.</span></div>
-    <div class="est" style="display:block"><b>Group Pro: $19.99 a month per group</b><div class="small muted" style="margin-top:4px">Roles, voting, approval-based copying and member management. Simulated here; nothing is charged.</div></div>
+    ${billingOn() ? `<div class="est" style="display:block"><b>Group Pro from ${planPrice('small', 'month')}</b><div class="small muted" style="margin-top:4px">Roles, voting, approval-based copying and member management. Small (up to 10 members) ${planPrice('small', 'month')}, Club (up to 50) ${planPrice('club', 'month')}, Community ${planPrice('community', 'month')}.${Store.billing.trialDays ? ` ${Store.billing.trialDays} days free to start.` : ''} You pick the size next.</div></div>`
+      : `<div class="est" style="display:block"><b>Group Pro: ${planPrice('small', 'month')} per group</b><div class="small muted" style="margin-top:4px">Roles, voting, approval-based copying and member management. Simulated here; nothing is charged.</div></div>`}
     <p class="hint">You'll be the Owner and Lead Trader. Members copy your trades only when they approve each one.</p>
-    <button class="btn" id="g-go" style="width:100%">Start Group Pro and create group</button>`, sh => { mountTagField(sh, 'g-tags');
+    <button class="btn" id="g-go" style="width:100%">${billingOn() ? 'Create group' : 'Start Group Pro and create group'}</button>`, sh => { mountTagField(sh, 'g-tags');
     let tpl = 'club';
     const pickTpl = k => { tpl = k; const T = GROUP_TEMPLATES.find(x => x[0] === k);
       sh.querySelectorAll('[data-tpl]').forEach(b => { const on = b.dataset.tpl === k; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
@@ -303,7 +321,7 @@ function groupSheet(preTag){
     sh.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => pickTpl(b.dataset.tpl)); pickTpl('club');
     sh.querySelector('#g-go').onclick = async () => {
       try { const id = await Store.createGroup({ template: tpl, name: sh.querySelector('#g-n').value, strategy: sh.querySelector('#g-s').value, description: sh.querySelector('#g-d').value, membership: sh.querySelector('#g-m').value, tags: getTags(sh, 'g-tags'), goals: sh.querySelector('#g-goal').value });
-        closeModal(); toast('Group created.'); location.hash = '#/group/' + id; } catch(e){ errToast(e); }
+        closeModal(); toast('Group created.'); location.hash = '#/group/' + id; if (billingOn()) setTimeout(() => groupPlanSheet(id, { fresh: true }), 400); } catch(e){ errToast(e); }
     };
   });
 }
@@ -316,14 +334,14 @@ function proposalSheet(gid, presym){
       <div class="field"><label for="p-pct">Size (% of the portfolio)</label><select class="input" id="p-pct"><option value="0.02">2%</option><option value="0.05" selected>5%</option><option value="0.1">10%</option></select></div></div>
     <div id="p-role" class="grid2" style="display:none"><div class="field"><label for="p-rpid">Member</label><select class="input" id="p-rpid">${Store.membersOf(gid).map(m => `<option value="${m.pid}">${esc(Store.displayName(m.pid))} (${Store.ROLE_LABEL[m.role]})</option>`).join('')}</select></div>
       <div class="field"><label for="p-rname">New role</label><select class="input" id="p-rname">${['owner','admin','lead','junior','analyst','risk','moderator','treasurer','asstTreasurer','member','observer'].map(r => `<option value="${r}">${Store.ROLE_LABEL[r]}</option>`).join('')}</select></div></div>
-    <div class="field"><label for="p-title">Title</label><input class="input" id="p-title" maxlength="120" placeholder="e.g. Add $COST at 5% of the portfolio"></div>
-    <div class="field"><label for="p-d">Details</label><textarea class="input" id="p-d" maxlength="800" placeholder="The case for it, and what happens if it passes"></textarea></div>
+    <div class="field"><label for="p-title">Title</label><input class="input" id="p-title" data-mentions="${esc(gid)}" maxlength="120" placeholder="e.g. Add $COST at 5% of the portfolio"></div>
+    <div class="field"><label for="p-d">Details</label><textarea class="input" id="p-d" data-mentions="${esc(gid)}" maxlength="800" placeholder="The case for it, and what happens if it passes. Type @ to mention someone."></textarea></div>
     <div class="field"><label for="p-days">Voting period</label><select class="input" id="p-days"><option value="1">1 day</option><option value="3" selected>3 days</option><option value="7">7 days</option></select></div>
     <button class="btn" id="p-go" style="width:100%">Open voting</button>`, sh => {
     const tSel = sh.querySelector('#p-t'), syncT = () => { sh.querySelector('#p-trade').style.display = tSel.value === 'trade' ? '' : 'none'; sh.querySelector('#p-role').style.display = tSel.value === 'role' ? '' : 'none'; }; tSel.onchange = syncT; syncT();
     if (presym && sh.querySelector('#p-sym')){ sh.querySelector('#p-sym').value = presym; const ti = sh.querySelector('#p-title'); if (ti && !ti.value) ti.value = 'Buy $' + presym; }
     sh.querySelector('#p-go').onclick = async () => {
-      try { await Store.propose(gid, { type: tSel.value, title: sh.querySelector('#p-title').value, details: sh.querySelector('#p-d').value, days: sh.querySelector('#p-days').value, sym: sh.querySelector('#p-sym').value, side: sh.querySelector('#p-side').value, pct: sh.querySelector('#p-pct').value, rolePid: tSel.value === 'role' ? sh.querySelector('#p-rpid').value : undefined, roleName: tSel.value === 'role' ? sh.querySelector('#p-rname').value : undefined });
+      try { await Store.propose(gid, { mentions: [...new Set(mentionsFor('p-title', sh.querySelector('#p-title').value).concat(mentionsFor('p-d', sh.querySelector('#p-d').value)))], type: tSel.value, title: sh.querySelector('#p-title').value, details: sh.querySelector('#p-d').value, days: sh.querySelector('#p-days').value, sym: sh.querySelector('#p-sym').value, side: sh.querySelector('#p-side').value, pct: sh.querySelector('#p-pct').value, rolePid: tSel.value === 'role' ? sh.querySelector('#p-rpid').value : undefined, roleName: tSel.value === 'role' ? sh.querySelector('#p-rname').value : undefined });
         closeModal(); toast('Voting is open.'); } catch(e){ errToast(e); }
     };
   });
@@ -354,13 +372,13 @@ function joinSheet(gid){
   const g = Store.get('groups', gid); const my = Store.membership(gid);
   openModal(`<header><h2>Join ${esc(g.name)}</h2><button class="x" data-close aria-label="Close">×</button></header>
     <div class="list" style="margin-bottom:16px">
-      <div class="row"><div class="grow"><b>Full member with Pro</b><div class="small muted">Vote on proposals and copy the Lead Trader's trades with your approval. $9.99 a month.</div></div></div>
+      <div class="row"><div class="grow"><b>Full member with Pro</b><div class="small muted">Vote on proposals and copy the Lead Trader's trades with your approval. ${billingOn() && Store.billing.trialDays ? `Free for ${Store.billing.trialDays} days, then ` : ''}${planPrice('pro', 'month')}.</div></div></div>
       <div class="row"><div class="grow"><b>Observer, free</b><div class="small muted">Follow the group's trades and discussion without voting or copying.</div></div></div></div>
-    ${my ? '' : rulesAcceptHTML(g)}${Store.isPro() ? '' : wouldPayHTML()}<button class="btn" id="j-pro" style="width:100%">${Store.isPro() ? 'Join as a member' : 'Start Pro and join as a member'}</button>
+    ${my ? '' : rulesAcceptHTML(g)}${Store.isPro() || billingOn() ? '' : wouldPayHTML()}<button class="btn" id="j-pro" style="width:100%">${Store.isPro() ? 'Join as a member' : billingOn() ? 'Get Pro and join as a member' : 'Start Pro and join as a member'}</button>
     ${my ? '' : `<button class="btn ghost" id="j-obs" style="width:100%;margin-top:10px">Join as an observer</button>`}
-    <p class="hint" style="text-align:center;margin-top:10px">Simulated subscription for this demo. Nothing is charged.</p>`, sh => {
+    ${billingOn() ? '' : '<p class="hint" style="text-align:center;margin-top:10px">Simulated subscription for this demo. Nothing is charged.</p>'}`, sh => {
     const wp = wireWouldPay(sh);
-    sh.querySelector('#j-pro').onclick = async () => { try { const x = joinExtras(sh, g); if (!x.acceptRules) throw Object.assign(new Error("Please accept the group's rules to join."), { userFacing: true }); if (!Store.isPro()) await Store.upgradePro(wp()); await Store.join(gid, 'member', x); closeModal(); toast("You're on Pro and joined as a member. Group trades will ask for your approval."); } catch(e){ errToast(e); } };
+    sh.querySelector('#j-pro').onclick = async () => { try { const x = joinExtras(sh, g); if (!x.acceptRules) throw Object.assign(new Error("Please accept the group's rules to join."), { userFacing: true }); if (!Store.isPro() && billingOn()){ closeModal(); return proSheet(async () => { await Store.join(gid, 'member', x); toast("You joined as a member. Group trades will ask for your approval."); }, 'join'); } if (!Store.isPro()) await Store.upgradePro(wp()); await Store.join(gid, 'member', x); closeModal(); toast("You're on Pro and joined as a member. Group trades will ask for your approval."); } catch(e){ errToast(e); } };
     const o = sh.querySelector('#j-obs'); if (o) o.onclick = async () => { try { const x = joinExtras(sh, g); if (!x.acceptRules) throw Object.assign(new Error("Please accept the group's rules to join."), { userFacing: true }); await Store.join(gid, 'observer', x); closeModal(); toast('You joined as an observer.'); } catch(e){ errToast(e); } };
   });
 }

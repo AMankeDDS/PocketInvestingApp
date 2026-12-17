@@ -57,7 +57,7 @@ function orderRow(o, open){
 function tradeSheet({ sym = 'AAPL', side = 'buy', gid = null } = {}){
   const me = Store.myPid;
   const tradeGroups = Store.myGroups().filter(g => Store.canTradeFor((Store.membership(g.id) || {}).role));
-  const st = { sym: sym || 'AAPL', side: side || 'buy', by: side === 'sell' ? 'shares' : 'dollars', amt: side === 'sell' ? '' : '100', acct: gid || 'me', q:'', step:'edit', chip: side === 'sell' ? null : '100' };
+  const st = { sym: sym || 'AAPL', side: side || 'buy', by: side === 'sell' ? 'shares' : 'dollars', amt: side === 'sell' ? '' : '100', acct: gid || 'me', q:'', step:'edit', chip: side === 'sell' ? null : '100', aud: defaultAudience() };
   const pf = () => Store.get('portfolios', me);
   const held = () => (((pf() || {}).positions || {})[st.sym] || {}).shares || 0;
   const calc = () => { const px = Market.price(st.sym), a = parseFloat(st.amt) || 0, h = held(); let shares = Math.floor((st.by === 'dollars' ? a / px : a) * 1000) / 1000;
@@ -81,8 +81,9 @@ function tradeSheet({ sym = 'AAPL', side = 'buy', gid = null } = {}){
         <div class="field"><label for="t-amt" id="t-amt-l">${st.by === 'dollars' ? 'Amount in dollars' : 'Number of shares'}</label><input class="input num" id="t-amt" type="number" min="0" step="any" inputmode="decimal" value="${esc(st.amt)}"><span class="hint" id="t-have"></span></div>
         <div class="est"><span id="t-est-l"></span><b class="num" id="t-est">—</b></div>
         <div class="hint" id="t-after" style="margin:-6px 0 14px"></div>
-        ${grp() ? '' : `<div class="field"><label style="display:flex;gap:10px;align-items:center;font-weight:500"><input type="checkbox" id="t-share" ${st.share ? 'checked' : ''}> Share this trade to the feed</label></div>`}
-        <div class="field" id="t-note-f" style="${grp() || st.share ? '' : 'display:none'}"><label for="t-note">${grp() ? 'Note to the group (optional)' : 'Note (optional)'}</label><input class="input" id="t-note" value="${esc(st.note || '')}" placeholder="Why this trade"></div>
+        ${grp() ? '' : washSlot(st.sym, st.side, null)}${valuesChip(st.sym) ? `<div style="margin:0 0 10px">${valuesChip(st.sym)}</div>` : ''}
+        ${grp() ? '' : audiencePicker('t-aud', st.aud)}
+        <div class="field" id="t-note-f" style="${grp() || st.aud !== 'private' ? '' : 'display:none'}"><label for="t-note">${grp() ? 'Note to the group (optional)' : 'Note (optional)'}</label><input class="input" id="t-note" value="${esc(st.note || '')}" placeholder="Why this trade"></div>
         <button class="btn ${grp() ? 'ember' : ''}" id="t-rev" style="width:100%">Review order</button>
         <p class="hint" style="text-align:center;margin-top:10px">${term('market', 'Market order')} at the current ${Store.site.realPrices ? 'market' : 'simulated'} price, with practice money. Investing involves risk, including loss of principal.</p>`;
       wireEdit(); upd();
@@ -111,7 +112,7 @@ function tradeSheet({ sym = 'AAPL', side = 'buy', gid = null } = {}){
         st.amt = quickAmount(k, { side: st.side, by: st.by, power: (pf() || {}).cash || 0, price: Market.price(st.sym), held: held() });
         drawEdit(); };
       q('t-amt').oninput = () => { st.amt = q('t-amt').value; st.chip = null; upd(); };
-      const sc = q('t-share'); if (sc) sc.onchange = () => { st.share = sc.checked; q('t-note-f').style.display = sc.checked ? '' : 'none'; };
+      wireAudience(sh, 't-aud', v => { st.aud = v; q('t-note-f').style.display = v === 'private' ? 'none' : ''; });
       const nt = q('t-note'); if (nt) nt.oninput = () => { st.note = nt.value; };
       wireStockSearch(q('t-q'), q('t-res'), { current: () => st.sym, held: () => Object.entries(((pf() || {}).positions) || {}).filter(([, p]) => p && p.shares > 0).map(([s]) => s),
         onPick: sym => { st.sym = sym; if (st.side === 'sell'){ st.amt = ''; st.chip = null; } drawEdit(true); } });
@@ -135,7 +136,7 @@ function tradeSheet({ sym = 'AAPL', side = 'buy', gid = null } = {}){
         const c2 = calc(); q('t-place').disabled = true;
         try {
           if (grp()){ const res = await Store.groupTrade(st.acct, me, st.sym, st.side, c2.shares, st.note || ''); closeModal(); toast(`Group trade placed: ${st.side === 'buy' ? 'bought' : 'sold'} ${shs(res.trade.shares)} ${st.sym}. ${res.sent} member${res.sent === 1 ? '' : 's'} asked to approve.`); }
-          else { const t = await Store.trade(st.sym, st.side, c2.shares, { share: !!st.share, note: st.note || '' }); closeModal(); toast(`Order filled: ${st.side === 'buy' ? 'bought' : 'sold'} ${shs(t.shares)} ${st.sym} at ${usd(t.price)}.${t.sent ? ` ${t.sent} copier${t.sent === 1 ? '' : 's'} asked to approve.` : ''}`); }
+          else { const t = await Store.trade(st.sym, st.side, c2.shares, { audience: st.aud, note: st.note || '' }); closeModal(); toast(`Order filled: ${st.side === 'buy' ? 'bought' : 'sold'} ${shs(t.shares)} ${st.sym} at ${usd(t.price)}.${t.sent ? ` ${t.sent} copier${t.sent === 1 ? '' : 's'} asked to approve.` : ''}`); }
         } catch(e){ q('t-place').disabled = false; errToast(e); }
       };
     }

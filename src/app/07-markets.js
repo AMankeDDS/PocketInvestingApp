@@ -109,9 +109,9 @@ function vStock(sym){
   const pf = Store.get('portfolios', Store.myPid); const pos = pf && (pf.positions || {})[sym];
   const postsHtml = stockPosts(sym);
   const watching = ((Store.get('profiles', Store.myPid) || {}).watchlist || []).includes(sym);
-  const holders = Store.all('portfolios').filter(p => (p.positions || {})[sym]).length;
+  const holders = Store.all('portfolios').filter(p => p.kind !== 'league' && (p.positions || {})[sym]).length;
   const groupsHolding = Store.all('groups').filter(g => !Store.rulesOf(g).hidden && (((Store.get('portfolios', g.leadPid) || {}).positions || {})[sym] || Store.all('posts').some(p => p.groupId === g.id && p.groupTrade && p.trade && p.trade.sym === sym && p.ts > Date.now() - 90 * 86400000)));
-  return `<div class="pagehead"><div>${backLink('#/home', 'Home')}<div style="display:flex;gap:12px;align-items:center;margin-top:6px">${logo(sym)}<h1>${esc(t.n)} <span class="muted">${sym}</span></h1></div>
+  return `<div class="pagehead"><div>${backLink('#/home', 'Home')}<div style="display:flex;gap:12px;align-items:center;margin-top:6px">${logo(sym)}<h1>${esc(t.n)} <span class="muted">${sym}</span></h1></div>${Store.signedIn ? `<div style="margin-top:6px">${valuesChip(sym)}</div>` : ''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><span class="tag">${esc(SECTOR[sym] || 'Stock')}</span>${Market.price(sym) > 0 && Market.price(sym) < 5 ? '<span class="tag lowprice">Low-priced stock</span>' : ''}${holders ? `<span class="tag">${holders} Pocket member${holders === 1 ? '' : 's'} own it</span>` : ''}</div>${Market.price(sym) > 0 && Market.price(sym) < 5 ? '<p class="hint" style="margin:8px 0 0">Stocks under $5 can be very volatile and easier to manipulate.</p>' : ''}</div>
     ${Store.canWrite && Store.get('profiles', Store.myPid) ? `<button class="btn ${watching ? 'ghost' : ''} sm" data-act="watch" data-k="${sym}" aria-pressed="${watching}">${watching ? '★ Watching' : '☆ Watch'}</button> <button class="btn ghost sm" data-act="alertsheet" data-k="${sym}">Set alert</button>` : ''}</div>
   <div class="panel hero"><div class="value" data-px="${sym}">${usd(px)}</div><div class="num ${sgn(c)}" data-chg="${sym}">${pct(c)} <span class="muted">today</span></div>
@@ -126,6 +126,8 @@ function vStock(sym){
   ${outlookCard(sym)}
   ${newsSection('News', [sym], 5, { sym })}
   ${groupsHolding.length ? `<section class="block"><header><h2>Groups invested in ${sym}</h2></header><div class="list">${groupsHolding.slice(0, 4).map(groupRow).join('')}</div></section>` : ''}
+  ${predictionsForStock(sym)}
+  ${insidersSection(sym)}
   ${postsHtml}`;
 }
 

@@ -44,6 +44,10 @@ async function migrate(q){
     total numeric, cash numeric, currency text, positions jsonb NOT NULL DEFAULT '[]', synced_at timestamptz, created_at timestamptz NOT NULL DEFAULT now())`);
   await q(`CREATE TABLE IF NOT EXISTS snap_orders (id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, account_id text NOT NULL, sym text NOT NULL, side text NOT NULL,
     units numeric, notional numeric, status text NOT NULL, brokerage_order_id text, source text NOT NULL DEFAULT 'personal', ref text, message text, created_at timestamptz NOT NULL DEFAULT now())`);
+  await q(`ALTER TABLE snap_orders ADD COLUMN IF NOT EXISTS audience text`).catch(() => {}); /* item 216: who sees the post about this trade */
+  await q(`CREATE TABLE IF NOT EXISTS snap_activities (id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, account_id text NOT NULL, institution text, sym text NOT NULL, side text NOT NULL, units numeric NOT NULL, price numeric NOT NULL, fee numeric NOT NULL DEFAULT 0, ts timestamptz NOT NULL)`);
+  await q(`CREATE INDEX IF NOT EXISTS snap_activities_user ON snap_activities (user_id, ts)`);
+  await q(`CREATE TABLE IF NOT EXISTS snap_activities_sync (user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, account_id text NOT NULL, synced_at timestamptz NOT NULL, PRIMARY KEY (user_id, account_id))`);
   await q(`CREATE TABLE IF NOT EXISTS snap_log (id bigserial PRIMARY KEY, method text, path text, status int, message text, created_at timestamptz NOT NULL DEFAULT now())`);
   await q(`ALTER TABLE real_copy_requests ADD COLUMN IF NOT EXISTS account_ref text`).catch(() => {});
   /* Items 144-152: buying power, brokerages that don't take dollar amounts, order tracking, and the default trading account. */
@@ -126,7 +130,40 @@ function mount(app, d){
     }
     await q('DELETE FROM snap_accounts WHERE user_id = $1 AND NOT (id = ANY($2))', [uid, [...seenAcct]]);
     if (Array.isArray(auths)) await q('DELETE FROM snap_connections WHERE user_id = $1 AND NOT (id = ANY($2))', [uid, [...seenConn]]);
+    if (d.partnerSignup) d.partnerSignup(uid).catch(() => {}); /* item 158 */
   }
+  /* Batch 5 (items 162, 198, 199): buys and sells in linked accounts, for realized gains, tax lots and wash-sale
+     warnings across brokerages. Cached for 6 hours per member; up to about 2 years back. */
+  async function activities(uid, force){
+    const su = await userOf(uid); if (!su) return [];
+    const fresh = (await q(`SELECT min(synced_at) AS t FROM snap_activities_sync WHERE user_id = $1`, [uid])).rows[0];
+    const accts = (await q('SELECT id, institution FROM snap_accounts WHERE user_id = $1', [uid])).rows;
+    const stale = force || !fresh || !fresh.t || Date.now() - new Date(fresh.t).getTime() > 6 * 3600000 || (await q('SELECT count(*)::int n FROM snap_activities_sync WHERE user_id = $1', [uid])).rows[0].n < accts.length;
+    if (stale){
+      const c = creds(su), start = new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10), end = new Date().toISOString().slice(0, 10);
+      for (const a of accts){
+        try {
+          const rows = []; let offset = 0;
+          for (let page = 0; page < 10; page++){
+            const d = await call('GET', `/accounts/${encodeURIComponent(a.id)}/activities`, { query: Object.assign({ startDate: start, endDate: end, type: 'BUY,SELL', offset: String(offset), limit: '500' }, c) });
+            const list = Array.isArray(d) ? d : (d && d.data) || []; rows.push(...list); offset += list.length;
+            if (list.length < 500 || !(d && d.pagination && d.pagination.total > offset)) break;
+          }
+          await q('DELETE FROM snap_activities WHERE user_id = $1 AND account_id = $2', [uid, a.id]);
+          for (const x of rows){
+            const type = String(x.type || '').toUpperCase(), sym = symOf(x.symbol || x.option_symbol), units = Math.abs(num(x.units) || 0), price = num(x.price);
+            if (!['BUY', 'SELL'].includes(type) || !sym || !(units > 0) || price == null || x.option_symbol) continue;
+            await q(`INSERT INTO snap_activities (id, user_id, account_id, institution, sym, side, units, price, fee, ts) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (id) DO NOTHING`,
+              [String(x.id || [a.id, sym, x.trade_date, units, price].join('|')), uid, a.id, a.institution, sym, type === 'BUY' ? 'buy' : 'sell', units, price, Math.abs(num(x.fee) || 0), new Date(x.trade_date || x.settlement_date || Date.now())]);
+          }
+          await q(`INSERT INTO snap_activities_sync (user_id, account_id, synced_at) VALUES ($1, $2, now()) ON CONFLICT (user_id, account_id) DO UPDATE SET synced_at = now()`, [uid, a.id]);
+        } catch (e){ /* keep what we had; the log has details */ }
+      }
+    }
+    return (await q('SELECT * FROM snap_activities WHERE user_id = $1 ORDER BY ts', [uid])).rows;
+  }
+  module.exports.activities = activities;
+
   /* What the member sees. Only the member: holdings in linked accounts are private. */
   const OPEN_SNAP = ['sending', 'placed', 'open', 'partial'];
   const orderView = o => ({ id: o.id, accountId: o.account_id, sym: o.sym, side: o.side, units: o.units == null ? null : +o.units, notional: o.notional == null ? null : +o.notional, status: o.status, source: o.source,
@@ -179,6 +216,7 @@ function mount(app, d){
     const id = newId();
     await q(`INSERT INTO snap_orders (id, user_id, account_id, sym, side, units, notional, status, source, ref, order_type, limit_price, tif, est_price, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, 'sending', $8, $9, $10, $11, $12, $13, now())`,
       [id, uid, acc.id, o.sym, o.side, o.units || null, o.notional || null, o.source || 'personal', o.ref || null, type, lim, tif, px]);
+    if (['public', 'followers', 'private'].includes(o.audience)) await q('UPDATE snap_orders SET audience = $2 WHERE id = $1', [id, o.audience]);
     try {
       const body = { account_id: acc.id, action: o.side === 'sell' ? 'SELL' : 'BUY', symbol: o.sym, order_type: type === 'limit' ? 'Limit' : 'Market', time_in_force: tif === 'gtc' ? 'GTC' : 'Day', client_order_id: id };
       if (type === 'limit') body.price = lim;
@@ -218,13 +256,13 @@ function mount(app, d){
     sendTo(o.user_id, { type: 'real', what: 'linked' });
     if (!quiet || status !== 'filled'){
       const prof = ((await q('SELECT data FROM doc_profiles WHERE id = $1', ['u_' + o.user_id])).rows[0] || {}).data;
-      if (d.push && (!d.push.allowed || d.push.allowed(prof, 'orders'))) d.push.send(d.pool, ['u_' + o.user_id], status === 'filled'
+      if (d.push) d.push.send(d.pool, ['u_' + o.user_id], status === 'filled'
         ? { title: `Filled: ${o.side === 'buy' ? 'bought' : 'sold'} ${o.sym}`, body: `${fq != null ? +(+fq).toFixed(6) + ' at ' + usd(fp) : 'Your order filled'} in ${where}.`, url: '/#/portfolio', tag: 'snaporder-' + o.id }
-        : { title: `Your ${o.sym} order was ${status}`, body: `In ${where}. Check your brokerage for details.`, url: '/#/portfolio', tag: 'snaporder-' + o.id }).catch(() => {});
+        : { title: `Your ${o.sym} order was ${status}`, body: `In ${where}. Check your brokerage for details.`, url: '/#/portfolio', tag: 'snaporder-' + o.id }, 'account').catch(() => {});
     }
     if (status === 'filled' && (o.source || 'personal') === 'personal' && d.leaderFilled && fq > 0 && fp > 0){
       const held = Number(((acc.positions || []).find(p => p.sym === o.sym) || {}).qty || 0);
-      try { await d.leaderFilled({ id: o.id, user_id: o.user_id, sym: o.sym, side: o.side, source: 'personal' }, +fq, +fp, { equity: Number(acc.total || 0), heldAfter: held }); } catch (e){ console.error('linked copy hook', e.message); }
+      try { await d.leaderFilled({ id: o.id, user_id: o.user_id, sym: o.sym, side: o.side, source: 'personal', audience: o.audience }, +fq, +fp, { equity: Number(acc.total || 0), heldAfter: held }); } catch (e){ console.error('linked copy hook', e.message); }
     }
   }
   /* Item 148: follow open orders until they fill, are rejected, canceled or expire. */
@@ -270,6 +308,7 @@ function mount(app, d){
   /* Start: create the member's SnapTrade user if needed, then send them to SnapTrade's connection page. */
   app.post('/api/real/linked/connect', wrap(async (req, res) => {
     const u = await needUser(req, res); if (!u || !needOn(res)) return;
+    if (!require('./features').isOn('linkedBrokerages')) return bad(res, 'Linking brokerages is paused for now. Try again later.');
     if (u.acting_admin) return bad(res, "A brokerage can't be connected while acting as a member.", 403);
     if (!(await isTwofaReady(u))) return bad(res, 'Turn on two-step sign-in first. Brokerage connections need it.');
     let su = await userOf(u.id);
@@ -311,13 +350,16 @@ function mount(app, d){
   app.post('/api/real/linked/order', wrap(async (req, res) => {
     const u = await needUser(req, res); if (!u || !needOn(res)) return;
     if (u.acting_admin) return bad(res, "Orders can't be placed while acting as a member.", 403);
+    if (!require('./features').isOn('linkedTrading')) return bad(res, 'Trading in linked accounts is paused for now. Try again later.');
+    /* Item 155: viewing linked accounts is free; trading in them is part of Pro. */
+    if (d.isPro && !(await d.isPro('u_' + u.id))) return res.status(403).json({ error: 'Trading in linked accounts is part of Pro.', code: 'pro' });
     if (!(await isTwofaReady(u))) return bad(res, 'Turn on two-step sign-in first.');
     if (d.getSetting && await d.getSetting('realPaused', false)) return bad(res, 'Trading is paused right now. Please try again later.');
     const sym = String(req.body.sym || '').toUpperCase(), side = req.body.side === 'sell' ? 'sell' : 'buy';
     if (!/^[A-Z][A-Z.]{0,9}$/.test(sym)) return bad(res, 'Pick a stock or ETF.');
     const units = num(req.body.qty), notional = num(req.body.notional);
     if (!(units > 0) && !(notional >= 1)) return bad(res, 'Enter an amount of at least $1, or a number of shares.');
-    try { const order = await placeOrder(u.id, String(req.body.accountId || ''), { sym, side, units: units > 0 ? units : null, notional: units > 0 ? null : notional,
+    try { const order = await placeOrder(u.id, String(req.body.accountId || ''), { audience: req.body.audience, sym, side, units: units > 0 ? units : null, notional: units > 0 ? null : notional,
         type: req.body.type, limitPrice: req.body.limitPrice, tif: req.body.tif, price: req.body.price });
       await q(`INSERT INTO trade_prefs (user_id, last_acct) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET last_acct = $2, updated_at = now()`, [u.id, 'snap:' + String(req.body.accountId || '')]).catch(() => {});
       ok(res, { order }); }
@@ -349,4 +391,4 @@ function mount(app, d){
   }, 30 * 60000).unref();
 }
 
-module.exports = { migrate, mount, on, SnapError, _sign: { sortKeys } };
+module.exports = Object.assign(module.exports, { migrate, mount, on, SnapError, _sign: { sortKeys } });

@@ -4,6 +4,14 @@ const Market = require('./market');
 
 class UserError extends Error { constructor(m){ super(m); this.userFacing = true; } }
 const fail = m => new UserError(m);
+const features = require('./features'), records = require('./records'), config = require('./config'), copyrules = require('./copyrules');
+const values = require('./values');
+/* Paid plans (items 154, 214): with Stripe set up, Pro and Group Pro come from subscriptions, not a switch. */
+const billingOn = () => !!(config.billing && config.billing.on);
+const TIER_SEATS = { small: 10, club: 50, community: null };
+const needFeature = (key, msg) => { if (!features.isOn(key)) throw fail(msg || "That's paused on Pocket for now. Try again later."); };
+/* Item 167: a newer feature may be in early access for Pro members only. */
+async function needEarly(tx, ctx, key){ const st = features.stateOf(key); if (st === false) throw fail("That's paused on Pocket for now. Try again later."); if (st === 'pro' && !(await isPro(tx, ctx.pid))) throw fail("This is in early access for Pro members. It opens to everyone soon."); }
 const r2 = n => Math.round(n * 100) / 100;
 const r3 = n => Math.round(n * 1000) / 1000;
 const f3 = n => Math.floor(n * 1000 + 1e-6) / 1000;
@@ -72,8 +80,18 @@ async function executeTrade(tx, pid, s, sd, shares, opt = {}){
   await tx.set('portfolios', pid, pf);
   const id = tx.newId();
   const trade = { pid, sym: s, side: sd, shares, price, ts: Date.now(), groupId: opt.groupId || null, copyOf: opt.copyOf || null };
+  /* Item 216: who sees this trade. Personal trades follow the member's choice for this trade, or their default. */
+  let aud = null, prof = null;
+  if (String(pid).startsWith('u_') && !opt.groupId){ prof = (await tx.get('profiles', pid)) || {}; const pr = prof.privacy || {};
+    aud = PRIV_LEVELS.includes(opt.audience) ? opt.audience : (PRIV_LEVELS.includes(pr.trades) ? pr.trades : 'public'); if (aud !== 'public') trade.audience = aud; }
   await tx.set('trades', id, trade);
-  if (opt.share) await tx.set('posts', tx.newId(), { pid, ts: Date.now(), groupId: opt.groupId || null, text: str(opt.note, 500), trade: { sym: s, side: sd, shares, price } });
+  const post = opt.groupId ? !!opt.share : (opt.audience !== undefined ? aud !== 'private' : !!opt.share);
+  if (post){
+    const det = ((prof && prof.privacy) || {}).tradeDetail, tr = { sym: s, side: sd };
+    if (opt.groupId || !det || det === 'full'){ tr.shares = shares; tr.price = price; }
+    else if (det === 'pct'){ const total = Object.entries(pf.positions || {}).reduce((t, [k, x]) => t + x.shares * (k === s ? price : Market.price(k)), 0) + (pf.cash || 0); if (total > 0) tr.pct = Math.min(100, Math.round(shares * price / total * 1000) / 10); }
+    await tx.set('posts', tx.newId(), Object.assign({ pid, ts: Date.now(), groupId: opt.groupId || null, text: str(opt.note, 500), trade: tr }, aud && aud !== 'public' ? { audience: aud } : {}));
+  }
   return Object.assign({ id }, trade);
 }
 async function before(tx, pid, s){ const pf = await tx.get('portfolios', pid); return { leaderValue: pv(pf), heldBefore: (((pf || {}).positions || {})[s] || {}).shares || 0 }; }
@@ -81,14 +99,19 @@ async function fanOut(tx, leaderPid, t, { gid = null, leaderValue, heldBefore })
   const g = gid ? await tx.get('groups', gid) : null;
   const now = Date.now(), win = Market.approvalWindow(await clockMode(tx), now, g ? rulesOf(g).approvalMinutes : 30);
   const recips = gid
-    ? (await tx.find('memberships', { gid })).filter(m => m.pid !== leaderPid && m.role !== 'observer' && !m.copyPaused).map(m => ({ pid: m.pid, pct: m.copyPct ?? 1 }))
-    : (await tx.find('copies', { to: leaderPid })).filter(c => c.from !== leaderPid && !c.copyPaused).map(c => ({ pid: c.from, pct: c.copyPct ?? 1 }));
+    ? (await tx.find('memberships', { gid })).filter(m => m.pid !== leaderPid && m.role !== 'observer' && !m.copyPaused).map(m => ({ pid: m.pid, pct: m.copyPct ?? 1, rule: m }))
+    : (await tx.find('copies', { to: leaderPid })).filter(c => c.from !== leaderPid && !c.copyPaused).map(c => ({ pid: c.from, pct: c.copyPct ?? 1, rule: c }));
   let sent = 0;
   for (const rc of recips){
     const mpf = await tx.get('portfolios', rc.pid); if (!mpf) continue;
     let sh;
     if (t.side === 'buy'){ const frac = (t.shares * t.price) / (leaderValue || 1); sh = f3(frac * pv(mpf) * rc.pct / t.price); }
     else { const held = ((mpf.positions || {})[t.sym] || {}).shares || 0; sh = f3(held * Math.min(1, heldBefore ? t.shares / heldBefore : 1)); }
+    /* Item 197: the member's own copy controls */
+    if (await copyrules.skipReason(rc.rule, t.sym, (s, p) => tx.query(s, p))) continue;
+    /* Item 204: the member's values filters (buys only) */
+    { const fp = await tx.get('profiles', rc.pid); if (fp && fp.values && await values.skipReason(fp.values, t.sym, t.side, (s, p) => tx.query(s, p))) continue; }
+    sh = f3(copyrules.cap(rc.rule, sh, t.price, t.side));
     if (!(sh > 0)) continue;
     await tx.set('copyRequests', tx.newId(), { gid, kind: gid ? 'group' : 'investor', tradeId: t.id, leaderPid, memberPid: rc.pid, sym: t.sym, side: t.side,
       leaderShares: t.shares, leaderPrice: t.price, shares: sh, status: 'pending', mode: win.mode, createdTs: now, expiresTs: win.expiresTs,
@@ -224,6 +247,7 @@ async function vote(tx, prid, pid, v){
   if (t.pr.status !== 'open' || Date.now() > t.pr.deadlineTs) throw fail('Voting has closed.');
   await tx.set('votes', prid + '__' + pid, { prid, pid, vote: v, ts: Date.now() });
   await settleReviews(tx);
+  if (t.pr.challengeId) await settleChallenges(tx);
 }
 
 /* ---------- action table: name -> (tx, ctx, args) ---------- */
@@ -236,7 +260,24 @@ A.resetMe = async (tx, ctx) => {
   await tx.set('portfolios', ctx.pid, { cash: START_CASH, startValue: START_CASH, positions: {}, updatedTs: Date.now() });
   for (const r of await tx.find('copyRequests', { memberPid: ctx.pid })) await tx.del('copyRequests', r.id);
 };
-A.trade = async (tx, ctx, a) => { await needProfile(tx, ctx); return personalTrade(tx, ctx.pid, sym(a.sym), side(a.side), num(a.shares), { share: !!a.share, note: a.note }); };
+A.trade = async (tx, ctx, a) => { await needProfile(tx, ctx); return personalTrade(tx, ctx.pid, sym(a.sym), side(a.side), num(a.shares), { share: !!a.share, note: a.note, audience: PRIV_LEVELS.includes(a.audience) ? a.audience : null /* not chosen: the member's default (Public unless changed) */ }); };
+/* Item 216: trade and holdings privacy. */
+const PRIV_LEVELS = ['public', 'followers', 'private'];
+A.setPrivacy = async (tx, ctx, a) => {
+  const p = await needProfile(tx, ctx), cur = p.privacy || {}, real = !!config.realMoney;
+  const lv = (v, d) => PRIV_LEVELS.includes(v) ? v : d;
+  const detail = ['full', 'pct', 'side'].includes(a.tradeDetail) ? a.tradeDetail : cur.tradeDetail || (real ? 'pct' : 'full');
+  await tx.update('profiles', ctx.pid, { privacy: { trades: lv(a.trades, cur.trades || 'public'), holdings: lv(a.holdings, cur.holdings || 'public'), tradeDetail: real && detail === 'full' ? 'pct' : detail,
+    holdingsLinked: a.holdingsLinked === undefined ? cur.holdingsLinked !== false : !!a.holdingsLinked, webProfile: a.webProfile === undefined ? cur.webProfile !== false : !!a.webProfile, chosenTs: Date.now() } });
+  /* send the portfolio again so everyone's view follows the new setting */
+  if (await tx.get('portfolios', ctx.pid)) await tx.update('portfolios', ctx.pid, { privacyTs: Date.now() });
+};
+/* Change who sees one of your trade posts after the fact (Only me hides it). */
+A.setPostAudience = async (tx, ctx, a) => {
+  const p = await tx.get('posts', a.id); if (!p || p.pid !== ctx.pid) throw fail('Post not found.'); if (p.groupId) throw fail('Posts in a group are for the group.');
+  const v = PRIV_LEVELS.includes(a.audience) ? a.audience : 'public';
+  await tx.update('posts', p.id, { audience: v === 'public' ? null : v });
+};
 A.groupTrade = async (tx, ctx, a) => {
   await needProfile(tx, ctx);
   if (!canTradeFor(await roleIn(tx, a.gid, ctx.pid))) throw fail('Only Owners, Admins and Lead Traders can trade for the group.');
@@ -293,12 +334,12 @@ async function cleanTags(tx, list){
 }
 const tagsToCategory = tags => { const t = (tags || []).find(x => STD_TAGS.includes(x)); return t ? Object.keys(CAT_KEY).find(k => CAT_KEY[k] === t) : null; };
 A.createGroup = async (tx, ctx, a) => {
-  await needProfile(tx, ctx);
+  await needProfile(tx, ctx); needFeature('groupCreate', 'Creating new groups is paused for now. Try again later.');
   const name = str(a.name, 60).trim(); if (!name) throw fail('Give the group a name.');
   const id = tx.newId();
   await tx.set('groups', id, { name, description: str(a.description, 300), strategy: str(a.strategy, 120), membership: a.membership === 'invite' ? 'invite' : 'open',
-    ownerPid: ctx.pid, leadPid: ctx.pid, groupPro: true, groupProSince: Date.now(), createdTs: Date.now(), riskLevel: ['conservative','balanced','growth','dividends'].includes(a.riskLevel) ? a.riskLevel : null,
-    inviteCode: tx.newId().slice(0, 8).toUpperCase(), ...(await (async () => { const tags = Array.isArray(a.tags) ? await cleanTags(tx, a.tags) : (CAT_KEY[a.category] ? [CAT_KEY[a.category]] : []); return { tags, category: tagsToCategory(tags) }; })()), goals: str(a.goals, 300),
+    ownerPid: ctx.pid, leadPid: ctx.pid, ...(billingOn() ? { groupPro: false } : { groupPro: true, groupProSince: Date.now() }), createdTs: Date.now(), riskLevel: ['conservative','balanced','growth','dividends'].includes(a.riskLevel) ? a.riskLevel : null,
+    inviteCode: tx.newId().slice(0, 8).toUpperCase(), observerCode: 'O' + tx.newId().slice(0, 7).toUpperCase(), observerSeats: { on: true, max: 25 }, ...(await (async () => { const tags = Array.isArray(a.tags) ? await cleanTags(tx, a.tags) : (CAT_KEY[a.category] ? [CAT_KEY[a.category]] : []); return { tags, category: tagsToCategory(tags) }; })()), goals: str(a.goals, 300),
     template: TEMPLATES[a.template] ? a.template : 'custom', pooled: a.template === 'pool',
     rules: Object.assign({}, DEFAULT_RULES, TEMPLATES[a.template] || {}, ['open','request','invite'].includes(a.membership) ? { joinMode: a.membership } : {}) });
   await tx.set('memberships', id + '__' + ctx.pid, { gid: id, pid: ctx.pid, role: 'owner', copyPct: 1, joinedTs: Date.now() });
@@ -336,7 +377,9 @@ A.meetingNote = async (tx, ctx, a) => {
   const m = await tx.get('meetings', a.id); if (!m) throw fail('Meeting not found.');
   if (!MEET.includes(await roleIn(tx, m.gid, ctx.pid))) throw fail('Only the Owner, Admins or Treasurer can edit the agenda.');
   const text = str(a.text, 200).trim(); if (!text) throw fail('Write the agenda item.');
-  await tx.update('meetings', a.id, { notes: (m.notes || []).concat([{ text, by: ctx.pid, ts: Date.now() }]).slice(-30) });
+  const mentions = await cleanMentions(tx, ctx, text, a.mentions, m.gid);
+  await tx.update('meetings', a.id, { notes: (m.notes || []).concat([Object.assign({ text, by: ctx.pid, ts: Date.now() }, mentions.length ? { mentions } : {})]).slice(-30) });
+  await tellMentioned(tx, ctx, mentions, 'meeting agenda', text, m.gid, '/#/group/' + m.gid + '/meetings');
 };
 /* ---------- shared group watchlist and stock studies ---------- */
 A.addGroupWatch = async (tx, ctx, a) => {
@@ -509,7 +552,18 @@ A.clubDecideWithdrawal = async (tx, ctx, a) => {
   const gz = await tx.get('groups', row.gid), all = (await tx.find('memberships', { gid: row.gid })).map(m => m.pid).concat([row.pid]);
   notify(tx, row.data.kind === 'distribution' ? all : [row.pid], { title: gz.name + ': ' + (patch.status === 'confirmed' ? 'paid out' : 'request declined'), body: patch.status === 'confirmed' ? `${what} was approved and paid.` : `${what} was declined${note ? ': ' + note : '.'}`, url: '/#/group/' + row.gid + '/club', tag: 'club-' + row.gid });
 };
+/* Group Pro (items 154, 214): with paid plans on, a group needs an active Group Pro plan to take new members,
+   and its size plan caps full members (observers don't count). */
+async function groupPlanCheck(tx, g, fullSeat){
+  if (!billingOn() || !g) return;
+  if (!g.groupPro) throw fail(`${g.name} isn't taking new members right now because its Group Pro plan isn't active. The Owner can start it in the group's settings.`);
+  if (!fullSeat || g.groupProSource !== 'stripe') return;
+  const seats = TIER_SEATS[g.groupTier || 'small']; if (!seats) return;
+  const n = (await tx.find('memberships', { gid: g.id })).filter(m => m.role !== 'observer').length;
+  if (n >= seats) throw fail(`${g.name} is full for its plan (${seats} members). The Owner can move to a bigger plan in the group's settings.`);
+}
 async function checkJoin(tx, g, pid, rules){
+  await groupPlanCheck(tx, g, false);
   const ms = await tx.find('memberships', { gid: g.id });
   if (rules.maxMembers && ms.length >= rules.maxMembers) throw fail(`${g.name} is full (${rules.maxMembers} members).`);
   if (rules.minAccount && pv(await tx.get('portfolios', pid)) < rules.minAccount) throw fail(`${g.name} requires an account value of at least $${rules.minAccount.toLocaleString('en-US')} to join.`);
@@ -519,6 +573,16 @@ A.join = async (tx, ctx, a) => {
   const g = await tx.get('groups', a.gid); if (!g) throw fail('Group not found.');
   const rules = rulesOf(g), cur = await tx.get('memberships', a.gid + '__' + ctx.pid);
   let invitedBy = null;
+  /* Item 206: free Observer seats. An Observer link lets friends watch a closed group before joining. */
+  const obsLink = !cur && a.role === 'observer' && a.obsCode && g.observerCode && String(a.obsCode).toUpperCase() === g.observerCode;
+  if (obsLink){
+    const os = g.observerSeats || {}; if (os.on === false) throw fail("This group's Observer link is turned off. Ask a member for a new one.");
+    await groupPlanCheck(tx, g, false);
+    const n = (await tx.find('memberships', { gid: g.id })).filter(m => m.role === 'observer').length;
+    if (n >= (Number(os.max) || 25)) throw fail(`${g.name}'s free Observer seats are full.`);
+    await tx.set('memberships', a.gid + '__' + ctx.pid, { gid: a.gid, pid: ctx.pid, role: 'observer', copyPct: rules.defaultCopyPct, joinedTs: Date.now(), viaObserverLink: true });
+    return;
+  }
   if (!cur){
     if (rules.joinMode === 'request') throw fail('This group reviews new members. Request to join instead.');
     if (rules.joinMode === 'invite'){ if (!a.code || String(a.code).toUpperCase() !== g.inviteCode || g.inviteOff) throw fail(g.inviteOff ? "This group's invite link is turned off. Ask a member for a new one." : 'This group is invite only. Ask a member for an invite link.'); }
@@ -529,7 +593,14 @@ A.join = async (tx, ctx, a) => {
   const role = a.role === 'observer' ? 'observer' : 'member';
   if (role === 'member' && !(await isPro(tx, ctx.pid))) throw fail('Full membership is part of Pro.');
   if (cur && cur.role !== 'observer') return;
+  if (role === 'member') await groupPlanCheck(tx, g, true);
   await tx.set('memberships', a.gid + '__' + ctx.pid, Object.assign({ gid: a.gid, pid: ctx.pid, role, copyPct: cur ? cur.copyPct : rules.defaultCopyPct, joinedTs: cur ? cur.joinedTs : Date.now(), rulesAcceptedTs: cur ? cur.rulesAcceptedTs || null : (rules.rulesText ? Date.now() : null) }, invitedBy ? { invitedBy } : cur && cur.invitedBy ? { invitedBy: cur.invitedBy } : {}));
+};
+A.setObserverSeats = async (tx, ctx, a) => {
+  if (!canManage(await roleIn(tx, a.gid, ctx.pid))) throw fail('Only Owners and Admins can change Observer seats.');
+  const g = await tx.get('groups', a.gid), cur = g.observerSeats || {};
+  await tx.update('groups', a.gid, { observerSeats: { on: a.on === undefined ? cur.on !== false : !!a.on, max: Math.max(1, Math.min(500, Math.round(Number(a.max) || cur.max || 25))) },
+    observerCode: a.reset || !g.observerCode ? 'O' + tx.newId().slice(0, 7).toUpperCase() : g.observerCode });
 };
 A.groupByCode = async (tx, ctx, a) => { const g = (await tx.find('groups', { inviteCode: String(a.code || '').toUpperCase() }))[0]; if (!g || g.inviteOff) throw fail("That invite link isn't valid anymore."); return g.id; };
 A.setInviteLink = async (tx, ctx, a) => { if (!canManage(await roleIn(tx, a.gid, ctx.pid))) throw fail('Only Owners and Admins can change the invite link.'); await tx.update('groups', a.gid, { inviteOff: !a.on }); };
@@ -542,6 +613,7 @@ A.setRole = async (tx, ctx, a) => {
   const m = await tx.get('memberships', a.gid + '__' + a.pid); if (!m) throw fail('Member not found.'); if (m.role === 'owner') throw fail("The Owner's role can't be changed. Transfer ownership instead.");
   if (a.role !== 'observer' && !(await isPro(tx, a.pid))) throw fail('That person needs Pro for this role.');
   const g0 = await tx.get('groups', a.gid);
+  if (m.role === 'observer' && a.role !== 'observer') await groupPlanCheck(tx, g0, true);
   if (g0 && g0.pooled && (VOTED_ROLES.includes(a.role) || VOTED_ROLES.includes(m.role))) throw fail('In a pooled club, money roles change by member vote. Create a role proposal.');
   await applyRole(tx, a.gid, a.pid, m.role, a.role, ctx.pid, null);
   const g = await tx.get('groups', a.gid);
@@ -639,8 +711,10 @@ A.propose = async (tx, ctx, a) => {
     if (a.roleName !== 'observer' && !(await isPro(tx, a.rolePid))) throw fail('That person needs Pro for this role.');
     extra = { rolePid: a.rolePid, roleName: a.roleName, roleFrom: tm.role, away: !!a.away };
   }
-  const id = tx.newId();
-  await tx.set('proposals', id, Object.assign({ gid: a.gid, authorPid: ctx.pid, type, title, details: str(a.details, 800), createdTs: now, deadlineTs: now + Math.max(1, Math.min(14, Number(a.days) || rules.votingDays)) * 86400000, status: 'open' }, extra));
+  const id = tx.newId(), details = str(a.details, 800);
+  const mentions = await cleanMentions(tx, ctx, title + '\n' + details, a.mentions, a.gid);
+  await tx.set('proposals', id, Object.assign({ gid: a.gid, authorPid: ctx.pid, type, title, details, createdTs: now, deadlineTs: now + Math.max(1, Math.min(14, Number(a.days) || rules.votingDays)) * 86400000, status: 'open' }, extra, mentions.length ? { mentions } : {}));
+  await tellMentioned(tx, ctx, mentions, 'proposal', title, a.gid, '/#/group/' + a.gid + '/proposals');
   return id;
 };
 A.vote = async (tx, ctx, a) => vote(tx, a.prid, ctx.pid, a.vote);
@@ -710,6 +784,7 @@ async function blockedBy(tx, owner, actor){ return !!(await tx.get('blocks', own
    blocked the writer, and (in a group) be a member who can see the post. Mentioned people get a notification. */
 async function cleanMentions(tx, ctx, text, list, groupId){
   const out = [];
+  if (!features.isOn('mentions')) return out;
   for (const pid of [...new Set(Array.isArray(list) ? list : [])].slice(0, 10)){
     if (typeof pid !== 'string' || pid === ctx.pid) continue;
     const p = await tx.get('profiles', pid); if (!p || !p.name || !text.includes('@' + p.name)) continue;
@@ -719,17 +794,56 @@ async function cleanMentions(tx, ctx, text, list, groupId){
   }
   return out;
 }
-async function tellMentioned(tx, ctx, pids, where, text, groupId){
+async function tellMentioned(tx, ctx, pids, where, text, groupId, url){
   if (!pids.length) return; const me = (await tx.get('profiles', ctx.pid)) || {}, g = groupId ? await tx.get('groups', groupId) : null;
-  notify(tx, pids, { title: `${me.name || 'Someone'} mentioned you${g ? ' in ' + g.name : ''}`, body: `In a ${where}: "${text.length > 140 ? text.slice(0, 137) + '…' : text}"`, url: g ? '/#/group/' + groupId : '/#/notifications', tag: 'mention-' + Date.now(), mail: 'mentions' });
+  notify(tx, pids, { title: `${me.name || 'Someone'} mentioned you${g ? ' in ' + g.name : ''}`, body: `In a ${where}: "${text.length > 140 ? text.slice(0, 137) + '…' : text}"`, url: url || (g ? '/#/group/' + groupId : '/#/notifications'), tag: 'mention-' + Date.now(), mail: 'mentions', kind: 'mentions', gid: groupId || null });
+}
+/* Item 174: posts that promise returns break the community rules. They still post, but moderators are asked to review. */
+const PROMISE_RE = /\b(guaranteed?|guarantee[sd]?)\s+(returns?|profits?|gains?|money|winner)|\bcan'?t\s+(lose|go\s+down|miss)|\b(risk[- ]?free|no[- ]risk)\s+(trade|returns?|profits?|money|gains?|investment)|\b(100%|1000%)\s+(sure|guaranteed|returns?)|\bdouble\s+your\s+money|\bget\s+rich\s+quick|\bto\s+the\s+moon\s+guaranteed|\b(pump|load\s+up)\s+(it|this|now)\s+before\b/i;
+const promises = text => PROMISE_RE.test(String(text || ''));
+async function flagForReview(tx, ctx, kind, id, gid, text){
+  await tx.set('reports', tx.newId(), { kind, postId: kind === 'post' ? id : null, commentId: kind === 'comment' ? id : null, gid: gid || null, reporterPid: 'system', reason: 'promises returns', details: 'Flagged automatically: the text may promise returns. ' + String(text).slice(0, 200), status: 'open', ts: Date.now() });
+  if (gid){ const ms = (await tx.find('memberships', { gid })).filter(m => canModerate(m.role) && m.pid !== ctx.pid), g = await tx.get('groups', gid);
+    notify(tx, ms.map(m => m.pid), { title: `Check a post in ${g ? g.name : 'your group'}`, body: 'Pocket flagged a post that may promise returns. Review it and remove it if it breaks the rules.', url: '/#/group/' + gid + '/activity' + (kind === 'post' ? '/' + id : ''), tag: 'flag-' + id, kind: 'chat', gid }); }
+}
+/* Item 174: Owners, Admins and Moderators can mute a member in their group for a while. */
+async function notGroupMuted(tx, gid, pid){
+  if (!gid) return; const m = await tx.get('memberships', gid + '__' + pid);
+  if (m && m.mutedUntil > Date.now()) throw fail(`A moderator paused your posting in this group until ${new Date(m.mutedUntil).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.`);
 }
 A.post = async (tx, ctx, a) => {
   await needProfile(tx, ctx); await notMuted(tx, ctx.pid);
   const text = str(a.text, 500).trim(); if (!text) throw fail('Write something first.');
   if (a.groupId && !(await roleIn(tx, a.groupId, ctx.pid))) throw fail('Join the group to post there.');
-  const mentions = await cleanMentions(tx, ctx, text, a.mentions, a.groupId || null);
-  await tx.set('posts', tx.newId(), Object.assign({ pid: ctx.pid, text, ts: Date.now(), groupId: a.groupId || null }, mentions.length ? { mentions } : {}));
-  await tellMentioned(tx, ctx, mentions, 'post', text, a.groupId || null);
+  await notGroupMuted(tx, a.groupId, ctx.pid);
+  const mentions = await cleanMentions(tx, ctx, text, a.mentions, a.groupId || null), id = tx.newId(), flagged = promises(text);
+  const extra = a.groupId ? await groupPostExtras(tx, ctx, a) : {};
+  await tx.set('posts', id, Object.assign({ pid: ctx.pid, text, ts: Date.now(), groupId: a.groupId || null }, extra, mentions.length ? { mentions } : {}, flagged ? { flagged: 'promises returns' } : {}));
+  const postUrl = a.groupId ? '/#/group/' + a.groupId + (extra.topic ? '/thread/' + encodeURIComponent(extra.topic) : '/activity/' + id) : null;
+  await tellMentioned(tx, ctx, mentions, 'post', text, a.groupId || null, postUrl);
+  /* Item 173: everyone else in the group hears about it, like a chat app (bundled per group). */
+  if (a.groupId){
+    const g = await tx.get('groups', a.groupId), me = (await tx.get('profiles', ctx.pid)) || {};
+    const to = (await tx.find('memberships', { gid: a.groupId })).map(m => m.pid).filter(p => p !== ctx.pid && !mentions.includes(p) && String(p).startsWith('u_'));
+    notify(tx, to, { title: g ? g.name : 'Your group', body: `${me.name || 'Someone'}: ${text.length > 120 ? text.slice(0, 117) + '…' : text}`, url: postUrl, tag: 'gchat-' + a.groupId, kind: 'chat', gid: a.groupId, mail: 'chat', bundle: g ? g.name : 'your group' });
+  }
+  if (flagged) await flagForReview(tx, ctx, 'post', id, a.groupId, text);
+  return flagged ? { flagged: true } : null;
+};
+A.pinPost = async (tx, ctx, a) => {
+  const g = await tx.get('groups', a.gid); if (!g) throw fail('Group not found.');
+  if (!canModerate(await roleIn(tx, a.gid, ctx.pid)) && !ctx.isAdmin) throw fail('Only Owners, Admins and Moderators can pin posts.');
+  if (a.postId){ const p = await tx.get('posts', a.postId); if (!p || p.groupId !== a.gid) throw fail('Post not found.'); }
+  await tx.update('groups', a.gid, { pinnedPostId: a.postId || null, pinnedPostBy: a.postId ? ctx.pid : null });
+};
+A.muteInGroup = async (tx, ctx, a) => {
+  const mine = await roleIn(tx, a.gid, ctx.pid); if (!canModerate(mine) && !ctx.isAdmin) throw fail('Only Owners, Admins and Moderators can mute members.');
+  const m = await tx.get('memberships', a.gid + '__' + a.pid); if (!m) throw fail('Member not found.');
+  if (a.pid === ctx.pid) throw fail("You can't mute yourself."); if (m.role === 'owner') throw fail("The Owner can't be muted.");
+  if (['admin', 'moderator'].includes(m.role) && mine !== 'owner' && !ctx.isAdmin) throw fail('Only the Owner can mute an Admin or Moderator.');
+  const days = Math.max(0, Math.min(30, Math.round(Number(a.days) || 0)));
+  await tx.update('memberships', m.id, { mutedUntil: days ? Date.now() + days * 86400000 : null, mutedBy: days ? ctx.pid : null });
+  if (days) notify(tx, [a.pid], { title: 'Posting paused in a group', body: `A moderator paused your posting in ${((await tx.get('groups', a.gid)) || {}).name || 'a group'} for ${days} day${days === 1 ? '' : 's'}. You can still read and vote.`, url: '/#/group/' + a.gid, tag: 'gmute-' + a.gid, kind: 'social' });
 };
 /* Editing (item 105): your own posts and comments, text only. A trade post's trade (stock, shares, price) never changes. */
 A.editPost = async (tx, ctx, a) => {
@@ -740,6 +854,7 @@ A.editPost = async (tx, ctx, a) => {
   const text = str(a.text, 500).trim(); if (!text && !p.trade) throw fail('Write something first, or delete the post.');
   if (text === (p.text || '')) return;
   const mentions = await cleanMentions(tx, ctx, text, a.mentions, p.groupId || null), was = new Set(p.mentions || []);
+  await records.content(tx, 'post', p, 'edit', ctx.pid);
   await tx.update('posts', p.id, { text, mentions, editedTs: Date.now() });
   await tellMentioned(tx, ctx, mentions.filter(x => !was.has(x)), 'post', text, p.groupId || null);
 };
@@ -750,6 +865,7 @@ A.editComment = async (tx, ctx, a) => {
   const text = str(a.text, 400).trim(); if (!text) throw fail('Write something first, or delete the comment.');
   if (text === c.text) return;
   const post = await tx.get('posts', c.postId); const mentions = await cleanMentions(tx, ctx, text, a.mentions, post && post.groupId), was = new Set(c.mentions || []);
+  await records.content(tx, 'comment', Object.assign({ groupId: post && post.groupId }, c), 'edit', ctx.pid);
   await tx.update('comments', c.id, { text, mentions, editedTs: Date.now() });
   await tellMentioned(tx, ctx, mentions.filter(x => !was.has(x)), 'comment', text, post && post.groupId);
 };
@@ -778,23 +894,39 @@ const INTERESTS = ['Dividends', 'Growth', 'Tech', 'Index funds', 'Value', 'Begin
 A.setInterests = async (tx, ctx, a) => { await needProfile(tx, ctx); const list = [...new Set((Array.isArray(a.list) ? a.list : []).filter(x => INTERESTS.includes(x)))].slice(0, 8); await tx.update('profiles', ctx.pid, { interests: list, interestsTs: Date.now() }); };
 A.toggleLike = async (tx, ctx, a) => { await needProfile(tx, ctx); const id = a.postId + '__' + ctx.pid; if (await tx.get('reactions', id)) await tx.del('reactions', id); else await tx.set('reactions', id, { postId: a.postId, pid: ctx.pid, ts: Date.now() }); };
 A.comment = async (tx, ctx, a) => { await needProfile(tx, ctx); await notMuted(tx, ctx.pid); const text = str(a.text, 400).trim(); if (!text) throw fail('Write a comment first.'); const post0 = await tx.get('posts', a.postId); if (!post0) throw fail('Post not found.'); if (await blockedBy(tx, post0.pid, ctx.pid)) throw fail("You can't interact with this member.");
-  const mentions = await cleanMentions(tx, ctx, text, a.mentions, post0.groupId || null);
-  await tx.set('comments', tx.newId(), Object.assign({ postId: a.postId, pid: ctx.pid, text, ts: Date.now() }, mentions.length ? { mentions } : {}));
-  await tellMentioned(tx, ctx, mentions, 'comment', text, post0.groupId || null); };
-A.deletePost = async (tx, ctx, a) => { const p = await tx.get('posts', a.id); if (!p) return; if (p.pid !== ctx.pid && !ctx.isAdmin && !(p.groupId && canModerate(await roleIn(tx, p.groupId, ctx.pid)))) throw fail('You can only delete your own posts.'); await tx.del('posts', a.id); for (const c of await tx.find('comments', { postId: a.id })) await tx.del('comments', c.id); for (const sv of await tx.find('saves', { postId: a.id })) await tx.del('saves', sv.id); };
-A.deleteComment = async (tx, ctx, a) => { const c = await tx.get('comments', a.id); if (!c) return; const p = await tx.get('posts', c.postId); if (c.pid !== ctx.pid && !ctx.isAdmin && !(p && p.groupId && canModerate(await roleIn(tx, p.groupId, ctx.pid)))) throw fail('You can only delete your own comments.'); await tx.del('comments', a.id); };
+  await notGroupMuted(tx, post0.groupId, ctx.pid);
+  const mentions = await cleanMentions(tx, ctx, text, a.mentions, post0.groupId || null), cid = tx.newId(), flagged = promises(text);
+  await tx.set('comments', cid, Object.assign({ postId: a.postId, pid: ctx.pid, text, ts: Date.now() }, mentions.length ? { mentions } : {}, flagged ? { flagged: 'promises returns' } : {}));
+  if (flagged) await flagForReview(tx, ctx, 'comment', cid, post0.groupId, text);
+  await tellMentioned(tx, ctx, mentions, 'comment', text, post0.groupId || null);
+  /* "Mentions and replies" (item 182): the post's author hears about new comments too. */
+  if (post0.pid && post0.pid !== ctx.pid && !post0.system && !mentions.includes(post0.pid) && String(post0.pid).startsWith('u_')){
+    const me = (await tx.get('profiles', ctx.pid)) || {};
+    notify(tx, [post0.pid], { title: `${me.name || 'Someone'} replied to your post`, body: `"${text.length > 140 ? text.slice(0, 137) + '…' : text}"`, url: post0.groupId ? '/#/group/' + post0.groupId + '/activity/' + a.postId : '/#/feed', tag: 'reply-' + a.postId, mail: 'mentions', kind: 'mentions', gid: post0.groupId || null });
+  }
+  return flagged ? { flagged: true } : null; };
+A.deletePost = async (tx, ctx, a) => { const p = await tx.get('posts', a.id); if (!p) return; if (p.pid !== ctx.pid && !ctx.isAdmin && !(p.groupId && canModerate(await roleIn(tx, p.groupId, ctx.pid)))) throw fail('You can only delete your own posts.'); await records.content(tx, 'post', p, 'delete', ctx.pid); await tx.del('posts', a.id); if (p.groupId){ const gg = await tx.get('groups', p.groupId); if (gg && gg.pinnedPostId === a.id) await tx.update('groups', gg.id, { pinnedPostId: null }); } for (const c of await tx.find('comments', { postId: a.id })) await tx.del('comments', c.id); for (const sv of await tx.find('saves', { postId: a.id })) await tx.del('saves', sv.id); };
+A.deleteComment = async (tx, ctx, a) => { const c = await tx.get('comments', a.id); if (!c) return; const p = await tx.get('posts', c.postId); if (c.pid !== ctx.pid && !ctx.isAdmin && !(p && p.groupId && canModerate(await roleIn(tx, p.groupId, ctx.pid)))) throw fail('You can only delete your own comments.'); await records.content(tx, 'comment', Object.assign({ groupId: p && p.groupId }, c), 'delete', ctx.pid); await tx.del('comments', a.id); };
 A.follow = async (tx, ctx, a) => { await needProfile(tx, ctx); if (a.pid === ctx.pid) return; if (await blockedBy(tx, a.pid, ctx.pid)) throw fail("You can't interact with this member."); await tx.set('follows', ctx.pid + '__' + a.pid, { from: ctx.pid, to: a.pid, ts: Date.now() }); };
 A.unfollow = async (tx, ctx, a) => tx.del('follows', ctx.pid + '__' + a.pid);
-A.upgradePro = async (tx, ctx, a) => { await needProfile(tx, ctx); const patch = { plan: 'pro', proSince: Date.now() }; if (a && ['yes','maybe','no'].includes(a.wouldPay)){ patch.wouldPay = a.wouldPay; patch.wouldPayTs = Date.now(); } await tx.update('profiles', ctx.pid, patch); };
+A.upgradePro = async (tx, ctx, a) => { await needProfile(tx, ctx); if (billingOn()) throw fail('Start Pro from the Pro screen.'); const patch = { plan: 'pro', proSince: Date.now() }; if (a && ['yes','maybe','no'].includes(a.wouldPay)){ patch.wouldPay = a.wouldPay; patch.wouldPayTs = Date.now(); } await tx.update('profiles', ctx.pid, patch); };
 A.cancelPro = async (tx, ctx) => {
-  await needProfile(tx, ctx); await tx.update('profiles', ctx.pid, { plan: 'free' });
-  for (const m of (await tx.find('memberships', { pid: ctx.pid })).filter(m => m.role === 'member')) await tx.update('memberships', m.id, { role: 'observer' });
-  for (const c of await tx.find('copies', { from: ctx.pid })) await tx.del('copies', c.id);
+  const p = await needProfile(tx, ctx);
+  if (p && p.proSource === 'stripe') throw fail('Cancel Pro from Profile, Plan, Manage billing. It stays on until the end of the period you paid for.');
+  await dropPro(tx, ctx.pid);
+  if (p && p.proSource) await tx.update('profiles', ctx.pid, { proSource: null });
 };
+/* What ending Pro does: full memberships become Observer seats and copying stops. Records stay. */
+async function dropPro(tx, pid){
+  await tx.update('profiles', pid, { plan: 'free' });
+  for (const m of (await tx.find('memberships', { pid })).filter(m => m.role === 'member')) await tx.update('memberships', m.id, { role: 'observer' });
+  if (config.realMoney) for (const c of await tx.find('copies', { from: pid })) await tx.del('copies', c.id); /* practice copies are free (item 166) */
+}
 /* Copy once: buy an investor's (or a group's) current mix of stocks in one approved step, scaled to the amount chosen. */
 A.copyPortfolio = async (tx, ctx, a) => {
   await needProfile(tx, ctx);
-  if (!(await isPro(tx, ctx.pid))) throw fail('Copying a portfolio is part of Pro.');
+  needFeature('copyInvestors', 'Copying is paused for now. Try again later.');
+  if (config.realMoney && !(await isPro(tx, ctx.pid))) throw fail('Copying a portfolio is part of Pro.');
   let src, gid = null;
   if (a.gid){ const g = await tx.get('groups', a.gid); if (!g) throw fail('Group not found.'); const r = await roleIn(tx, a.gid, ctx.pid);
     if (!r || r === 'observer') throw fail("Only full members can copy the group's holdings."); src = g.leadPid; gid = a.gid;
@@ -813,7 +945,380 @@ A.copyPortfolio = async (tx, ctx, a) => {
   if (a.follow && !gid) await tx.set('copies', ctx.pid + '__' + src, { from: ctx.pid, to: src, copyPct: 1, ts: Date.now() });
   return { filled, skipped };
 };
-A.copyInvestor = async (tx, ctx, a) => { await needProfile(tx, ctx); if (await blockedBy(tx, a.pid, ctx.pid)) throw fail("You can't interact with this member."); if (!(await isPro(tx, ctx.pid))) throw fail('Copying investors is part of Pro.'); if (a.pid === ctx.pid) throw fail("You can't copy yourself."); await tx.set('copies', ctx.pid + '__' + a.pid, { from: ctx.pid, to: a.pid, copyPct: 1, ts: Date.now() }); };
+/* ---------- Batch 6 ---------- */
+/* Item 190: predictions. A member calls where a stock's price will be on a date (above or below a price), and Pocket
+   scores it on that day's closing price. Public, free, up to 5 open at a time. Never used in Pocket's own marketing. */
+const PRED_OPEN_MAX = 5;
+A.predict = async (tx, ctx, a) => {
+  await needProfile(tx, ctx); await notMuted(tx, ctx.pid); await needEarly(tx, ctx, 'predictions');
+  const s = sym(String(a.sym || '').toUpperCase().trim()), dir = a.dir === 'below' ? 'below' : 'above', target = Math.round(Number(a.target) * 100) / 100;
+  if (!(target > 0)) throw fail('Enter a target price.');
+  const by = String(a.by || ''); const byTs = Date.parse(by + 'T21:00:00Z');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(by) || !(byTs >= Date.now() + 6 * 86400000) || byTs > Date.now() + 366 * 86400000) throw fail('Pick a date from one week to one year away.');
+  const px = Market.price(s); if ((dir === 'above' && target <= px) || (dir === 'below' && target >= px)) throw fail(`${s} is already ${dir} $${target.toFixed(2)} ($${px.toFixed(2)} now). Pick a target it would have to move to.`);
+  if ((await tx.find('predictions', { pid: ctx.pid, status: 'open' })).length >= PRED_OPEN_MAX) throw fail(`You can have up to ${PRED_OPEN_MAX} open predictions. Wait for one to be scored.`);
+  const note = str(a.note, 280).trim(); if (promises(note)) throw fail("Predictions can't promise returns. Reword the note.");
+  const id = tx.newId();
+  await tx.set('predictions', id, { pid: ctx.pid, sym: s, dir, target, by, byTs, note: note || null, priceAt: px, createdTs: Date.now(), status: 'open' });
+  return id;
+};
+A.deletePrediction = async (tx, ctx, a) => { const p = await tx.get('predictions', a.id); if (!p) return; if (p.pid !== ctx.pid && !ctx.isAdmin) throw fail('Not your prediction.');
+  if (!ctx.isAdmin && Date.now() - p.createdTs > 3600000) throw fail('Predictions can be deleted only in the first hour, so records stay honest.'); await tx.del('predictions', p.id); };
+async function scorePredictions(tx){
+  let n = 0;
+  for (const p of await tx.find('predictions', { status: 'open' })){
+    if (p.byTs > Date.now()) continue;
+    const close = Market.price(p.sym, p.byTs), right = p.dir === 'above' ? close > p.target : close < p.target;
+    await tx.update('predictions', p.id, { status: right ? 'right' : 'wrong', closePrice: close, scoredTs: Date.now() }); n++;
+    notify(tx, [p.pid], { title: `Your ${p.sym} call was ${right ? 'right' : 'wrong'}`, body: `You said ${p.sym} would be ${p.dir} $${p.target.toFixed(2)} on ${p.by}. It closed at $${close.toFixed(2)}.`, url: '/#/u/' + p.pid, tag: 'pred-' + p.id, kind: 'social' });
+  }
+  return n;
+}
+/* Item 193: lessons and quizzes. Finishing a lesson (every answer right) earns it; badges come from how many. */
+const LESSON_KEYS = { stocks: [1, 2, 0], etfs: [2, 0, 1], diversify: [0, 2, 1], fees: [1, 0, 2], risk: [2, 1, 0], dividends: [0, 1, 2], copying: [1, 2, 0], taxes: [2, 0, 1] };
+A.completeLesson = async (tx, ctx, a) => {
+  await needProfile(tx, ctx);
+  const key = LESSON_KEYS[a.id]; if (!key) throw fail('Lesson not found.');
+  const ans = Array.isArray(a.answers) ? a.answers.map(Number) : [], wrong = key.map((k, i) => ans[i] === k ? null : i).filter(i => i != null);
+  if (wrong.length) return { passed: false, wrong };
+  const p = await tx.get('profiles', ctx.pid), L = Object.assign({}, p.lessons || {}); if (!L[a.id]) L[a.id] = Date.now();
+  await tx.update('profiles', ctx.pid, { lessons: L });
+  return { passed: true, done: Object.keys(L).length, total: Object.keys(LESSON_KEYS).length };
+};
+
+/* ---------- Batch 5: Pro tools ---------- */
+/* Item 172: how often the holdings news digest comes (Pro). */
+A.setDigest = async (tx, ctx, a) => { await needProfile(tx, ctx); const f = ['daily', 'weekly', 'off'].includes(a.freq) ? a.freq : 'weekly'; await tx.update('profiles', ctx.pid, { digest: { freq: f } }); };
+/* Item 204: values filters (Pro). */
+A.setValues = async (tx, ctx, a) => {
+  await needProfile(tx, ctx);
+  const ex = values.clean(a.exclude);
+  if (ex.length && !(await isPro(tx, ctx.pid))) throw fail('Values filters are part of Pro.');
+  await tx.update('profiles', ctx.pid, { values: { exclude: ex, hide: a.hide !== false, ts: Date.now() } });
+};
+/* Item 201: trade journal. Private notes on why you bought or sold, with tags and an optional review date.
+   Free members keep up to 5 notes; Pro is unlimited. Sharing one posts it to your followers like any post. */
+const JOURNAL_FREE = 5;
+A.journalAdd = async (tx, ctx, a) => {
+  await needProfile(tx, ctx);
+  await needEarly(tx, ctx, 'journal');
+  const text = str(a.text, 2000).trim(); if (!text) throw fail('Write a note first.');
+  if (!(await isPro(tx, ctx.pid)) && (await tx.find('journal', { pid: ctx.pid })).length >= JOURNAL_FREE) throw fail(`Free accounts keep up to ${JOURNAL_FREE} journal notes. Pro keeps as many as you like.`);
+  const s = a.sym ? String(a.sym).toUpperCase().trim() : null; if (s && !Market.MAP[s]) throw fail("That isn't a stock or ETF on Pocket.");
+  const tags = [...new Set((Array.isArray(a.tags) ? a.tags : String(a.tags || '').split(',')).map(t => str(t, 24).trim().toLowerCase()).filter(Boolean))].slice(0, 8);
+  const days = Number(a.reviewDays), id = tx.newId();
+  let tr = null; if (a.tradeId){ tr = await tx.get('trades', a.tradeId); if (!tr || (tr.pid !== ctx.pid && !String(tr.pid).startsWith('xp_' + ctx.pid.slice(2) + '_'))) tr = null; }
+  await tx.set('journal', id, { pid: ctx.pid, sym: s || (tr && tr.sym) || null, side: tr ? tr.side : (['buy', 'sell'].includes(a.side) ? a.side : null), tradeId: tr ? tr.id : null, priceAt: s || tr ? Market.price(s || tr.sym) : null,
+    text, tags, ts: Date.now(), reviewTs: days > 0 && days <= 730 ? Date.now() + days * 86400000 : null });
+  return id;
+};
+A.journalEdit = async (tx, ctx, a) => {
+  const j = await tx.get('journal', a.id); if (!j || j.pid !== ctx.pid) throw fail('Note not found.');
+  const patch = {};
+  if (a.text != null){ const t = str(a.text, 2000).trim(); if (!t) throw fail('Write a note first.'); patch.text = t; patch.editedTs = Date.now(); }
+  if (a.review != null) patch.review = str(a.review, 1000).trim() || null, patch.reviewedTs = Date.now();
+  if (a.tags != null) patch.tags = [...new Set((Array.isArray(a.tags) ? a.tags : String(a.tags).split(',')).map(t => str(t, 24).trim().toLowerCase()).filter(Boolean))].slice(0, 8);
+  await tx.update('journal', j.id, patch);
+};
+A.journalDelete = async (tx, ctx, a) => { const j = await tx.get('journal', a.id); if (!j || j.pid !== ctx.pid) return; await tx.del('journal', j.id); };
+A.journalShare = async (tx, ctx, a) => {
+  const j = await tx.get('journal', a.id); if (!j || j.pid !== ctx.pid) throw fail('Note not found.');
+  if (j.sharedPostId && await tx.get('posts', j.sharedPostId)) throw fail('You already shared this note.');
+  const r = await A.post(tx, ctx, { text: (j.sym ? '$' + j.sym + ' · ' : '') + j.text.slice(0, 480) });
+  const p = (await tx.find('posts', { pid: ctx.pid })).sort((x, y) => y.ts - x.ts)[0];
+  await tx.update('journal', j.id, { sharedPostId: p ? p.id : null, sharedTs: Date.now() });
+  return r;
+};
+/* Item 202: extra practice portfolios ("strategies") to test ideas side by side. Pro, practice site, up to 5. */
+const XP_MAX = 5;
+const xpId = (pid, n) => 'xp_' + pid.slice(2) + '_' + n;
+A.createStrategy = async (tx, ctx, a) => {
+  await needProfile(tx, ctx);
+  await needEarly(tx, ctx, 'strategies');
+  if (config.realMoney) throw fail('Extra practice portfolios live on the practice site, pocketinvesting.com.');
+  if (!(await isPro(tx, ctx.pid))) throw fail('Extra practice portfolios are part of Pro.');
+  const name = str(a.name, 40).trim(); if (!name) throw fail('Name the strategy.');
+  const mine = (await tx.find('portfolios', { kind: 'extra', owner: ctx.pid })); if (mine.length >= XP_MAX) throw fail(`You can have up to ${XP_MAX} extra practice portfolios. Delete one to start another.`);
+  const cash = [1000, 10000, 100000].includes(Number(a.cash)) ? Number(a.cash) : 10000;
+  let n = 1; while (await tx.get('portfolios', xpId(ctx.pid, n))) n++;
+  const id = xpId(ctx.pid, n);
+  await tx.set('portfolios', id, { kind: 'extra', owner: ctx.pid, name, note: str(a.note, 300).trim() || null, cash, startValue: cash, positions: {}, createdTs: Date.now() });
+  return { id };
+};
+async function myStrategy(tx, ctx, id){ const pf = await tx.get('portfolios', id); if (!pf || pf.kind !== 'extra' || pf.owner !== ctx.pid) throw fail('Strategy not found.'); return pf; }
+A.strategyTrade = async (tx, ctx, a) => {
+  await needProfile(tx, ctx); const pf = await myStrategy(tx, ctx, a.id);
+  if (!(await isPro(tx, ctx.pid))) throw fail('Extra practice portfolios are part of Pro.');
+  if (!Market.canFillNow(await clockMode(tx))) throw fail('Markets are closed. Practice trades fill during market hours.');
+  const s = sym(String(a.sym || '').toUpperCase().trim()), sd = side(a.side), px = Market.price(s);
+  const shares = sd === 'sell' && a.all ? ((pf.positions || {})[s] || {}).shares || 0 : a.dollars != null ? Math.floor(Number(a.dollars) / px * 1000) / 1000 : num(a.shares);
+  if (!(shares > 0)) throw fail('Enter an amount.');
+  return executeTrade(tx, a.id, s, sd, shares, { copyOf: 'strategy' });
+};
+A.renameStrategy = async (tx, ctx, a) => { await myStrategy(tx, ctx, a.id); const name = str(a.name, 40).trim(); if (!name) throw fail('Name the strategy.'); await tx.update('portfolios', a.id, { name, note: a.note != null ? str(a.note, 300).trim() || null : undefined }); };
+A.deleteStrategy = async (tx, ctx, a) => { await myStrategy(tx, ctx, a.id); for (const t of await tx.find('trades', { pid: a.id })) await tx.del('trades', t.id); await tx.del('portfolios', a.id); };
+
+/* ---------- Batch 4: groups ---------- */
+/* Items 211, 177, 164: a group post can go to a channel, belong to a discussion thread (a stock, proposal or pitch),
+   and carry a poll. Announcement channels take posts from Owners, Admins and Moderators only. */
+const TOPIC_RE = /^(sym|prop|pitch):[A-Za-z0-9_.-]{1,40}$/;
+async function groupPostExtras(tx, ctx, a){
+  const g = await tx.get('groups', a.groupId), role = await roleIn(tx, a.groupId, ctx.pid), out = {};
+  if (a.channel){ const ch = (g.channels || []).find(c => c.id === a.channel); if (!ch) throw fail('That channel no longer exists.');
+    if (ch.announce && !canModerate(role)) throw fail('Only Owners, Admins and Moderators post in ' + ch.name + '.'); out.channel = ch.id; }
+  if (a.topic){ const t = String(a.topic); if (!TOPIC_RE.test(t)) throw fail('Thread not found.');
+    const [k, v] = [t.slice(0, t.indexOf(':')), t.slice(t.indexOf(':') + 1)];
+    if (k === 'sym' && !Market.MAP[v.toUpperCase()]) throw fail('Thread not found.');
+    if (k === 'prop'){ const pr = await tx.get('proposals', v); if (!pr || pr.gid !== a.groupId) throw fail('Thread not found.'); }
+    if (k === 'pitch'){ const pi = await tx.get('pitches', v); if (!pi || pi.gid !== a.groupId) throw fail('Thread not found.'); }
+    out.topic = k === 'sym' ? 'sym:' + v.toUpperCase() : t; delete out.channel; }
+  if (a.poll){
+    if (!canVote(role)) throw fail('Full members can start polls.');
+    const opts = (Array.isArray(a.poll.options) ? a.poll.options : []).map(o => str(o, 60).trim()).filter(Boolean);
+    if (opts.length < 2 || opts.length > 6 || new Set(opts.map(o => o.toLowerCase())).size !== opts.length) throw fail('Give the poll 2 to 6 different choices.');
+    const days = Math.max(1, Math.min(7, Math.round(Number(a.poll.days) || 2)));
+    out.poll = { options: opts, closesTs: Date.now() + days * 86400000 };
+  }
+  return out;
+}
+A.pollVote = async (tx, ctx, a) => {
+  const p = await tx.get('posts', a.postId); if (!p || !p.poll || !p.groupId) throw fail('Poll not found.');
+  if (!canVote(await roleIn(tx, p.groupId, ctx.pid))) throw fail('Full members can vote in polls.');
+  if (Date.now() > p.poll.closesTs) throw fail('This poll has closed.');
+  const opt = Number(a.opt); if (!(Number.isInteger(opt) && opt >= 0 && opt < p.poll.options.length)) throw fail('Pick a choice.');
+  await tx.set('pollVotes', p.id + '__' + ctx.pid, { postId: p.id, gid: p.groupId, pid: ctx.pid, opt, ts: Date.now() });
+};
+A.setChannels = async (tx, ctx, a) => {
+  if (!canManage(await roleIn(tx, a.gid, ctx.pid))) throw fail('Only Owners and Admins can change channels.');
+  const g = await tx.get('groups', a.gid), old = new Map((g.channels || []).map(c => [c.id, c])), seen = new Set(), out = [];
+  for (const c of (Array.isArray(a.channels) ? a.channels : []).slice(0, 10)){
+    const name = str(c && c.name, 24).trim().replace(/^#+/, ''); if (!name) continue;
+    if (/^general$/i.test(name)) throw fail('General is already there. Pick another name.');
+    if (seen.has(name.toLowerCase())) throw fail('Two channels have the same name.'); seen.add(name.toLowerCase());
+    out.push({ id: c.id && old.has(c.id) ? c.id : 'c' + tx.newId().slice(0, 7), name, announce: !!c.announce });
+  }
+  await tx.update('groups', a.gid, { channels: out });
+  return out;
+};
+/* Item 207: a goal with a progress bar. Members (any site) or the group's value (practice site, or a pooled club). */
+A.setGroupGoal = async (tx, ctx, a) => {
+  if (!canManage(await roleIn(tx, a.gid, ctx.pid))) throw fail('Only Owners and Admins can set the group goal.');
+  if (a.clear) return tx.update('groups', a.gid, { goal: null });
+  const g = await tx.get('groups', a.gid), kind = a.kind === 'members' ? 'members' : 'value';
+  if (kind === 'value' && config.realMoney && !g.pooled) throw fail('On this site, set a goal for the number of members.');
+  const target = Math.round(Number(a.target));
+  if (!(target >= (kind === 'members' ? 2 : 100)) || target > (kind === 'members' ? 100000 : 1e9)) throw fail(kind === 'members' ? 'Pick a member goal of 2 or more.' : 'Pick a goal of $100 or more.');
+  const by = a.by ? String(a.by) : null; if (by && !(/^\d{4}-\d{2}-\d{2}$/.test(by) && Date.parse(by) > Date.now() && Date.parse(by) < Date.now() + 30 * 365 * 86400000)) throw fail('Pick a date in the future.');
+  await tx.update('groups', a.gid, { goal: { kind, target, by, label: str(a.label, 80).trim() || null, setBy: ctx.pid, ts: Date.now() } });
+};
+/* Item 208: a custom link, pocketinvesting.com/g/name. */
+const RESERVED_SLUGS = new Set(['new', 'join', 'admin', 'api', 'pocket', 'pocketinvesting', 'support', 'help', 'settings', 'groups', 'group', 'leagues', 'about', 'terms', 'privacy']);
+A.setGroupSlug = async (tx, ctx, a) => {
+  if (!canManage(await roleIn(tx, a.gid, ctx.pid))) throw fail('Only Owners and Admins can change the group link.');
+  const slug = String(a.slug || '').trim().toLowerCase();
+  if (!slug) return tx.update('groups', a.gid, { slug: null });
+  if (!/^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/.test(slug)) throw fail('Use 3 to 30 letters, numbers or dashes.');
+  if (RESERVED_SLUGS.has(slug)) throw fail('That name is reserved. Pick another.');
+  const taken = (await tx.find('groups', { slug })).find(x => x.id !== a.gid); if (taken) throw fail('Another group already uses that link.');
+  await tx.update('groups', a.gid, { slug });
+  return slug;
+};
+/* Item 205: stock pitches. A member makes the case for a stock; the group can vote on it as a trade proposal.
+   Each pitch is tracked from the price when it was made, next to the S&P 500 over the same time. */
+A.pitch = async (tx, ctx, a) => {
+  await needProfile(tx, ctx); await notMuted(tx, ctx.pid); await notGroupMuted(tx, a.gid, ctx.pid);
+  const g = await tx.get('groups', a.gid); if (!g) throw fail('Group not found.');
+  const role = await roleIn(tx, a.gid, ctx.pid); if (!canVote(role)) throw fail('Full members can pitch stocks.');
+  const s = sym(String(a.sym || '').toUpperCase().trim()), sd = a.side === 'sell' ? 'sell' : 'buy', rules = rulesOf(g);
+  const thesis = str(a.thesis, 800).trim(); if (thesis.length < 20) throw fail('Explain the idea in a sentence or two.');
+  const risks = str(a.risks, 400).trim(); if (!risks) throw fail('Name at least one risk.');
+  const target = a.target == null || a.target === '' ? null : Number(a.target); if (target != null && !(target > 0)) throw fail('Check the target price.');
+  const months = Math.max(1, Math.min(24, Math.round(Number(a.months) || 12)));
+  if ((await tx.find('pitches', { gid: a.gid, pid: ctx.pid })).filter(p => p.ts > Date.now() - 86400000).length >= 5) throw fail('You can pitch up to 5 stocks a day in a group.');
+  const id = tx.newId(), now = Date.now(), flagged = promises(thesis + ' ' + risks);
+  let proposalId = null;
+  if (a.vote){
+    if (sd === 'buy') checkAllowed(rules, s);
+    proposalId = tx.newId();
+    await tx.set('proposals', proposalId, { gid: a.gid, authorPid: ctx.pid, type: 'trade', pitchId: id, title: `Pitch: ${sd === 'buy' ? 'buy' : 'sell'} ${s}`, details: thesis.slice(0, 800), createdTs: now,
+      deadlineTs: now + rules.votingDays * 86400000, status: 'open', tradeSym: s, tradeSide: sd, tradePct: Math.max(0.005, Math.min(0.5, Number(a.pct) || 0.05)) });
+  }
+  await tx.set('pitches', id, Object.assign({ gid: a.gid, pid: ctx.pid, sym: s, side: sd, thesis, risks, target, months, ts: now, priceAt: Market.price(s), spyAt: Market.price('SPY'), proposalId, status: 'open' }, flagged ? { flagged: 'promises returns' } : {}));
+  const me = (await tx.get('profiles', ctx.pid)) || {};
+  notify(tx, (await tx.find('memberships', { gid: a.gid })).map(m => m.pid).filter(p => p !== ctx.pid), { title: `${me.name || 'A member'} pitched ${s}`, body: `${g.name}: ${thesis.length > 110 ? thesis.slice(0, 107) + '…' : thesis}${proposalId ? ' Vote on it.' : ''}`,
+    url: '/#/group/' + a.gid + '/ideas', tag: 'pitch-' + id, kind: proposalId ? 'votes' : 'chat', gid: a.gid });
+  return { id, proposalId };
+};
+A.deletePitch = async (tx, ctx, a) => {
+  const p = await tx.get('pitches', a.id); if (!p) return;
+  if (p.pid !== ctx.pid && !canModerate(await roleIn(tx, p.gid, ctx.pid)) && !ctx.isAdmin) throw fail('Only the member who pitched it or a moderator can delete it.');
+  await records.content(tx, 'pitch', Object.assign({ groupId: p.gid, text: p.thesis }, p), 'delete', ctx.pid).catch(() => {});
+  if (p.proposalId){ const pr = await tx.get('proposals', p.proposalId); if (pr && pr.status === 'open') await tx.update('proposals', pr.id, { status: 'failed', closedTs: Date.now(), note: 'Pitch deleted' }); }
+  await tx.del('pitches', p.id);
+};
+A.closePitch = async (tx, ctx, a) => {
+  const p = await tx.get('pitches', a.id); if (!p) throw fail('Pitch not found.');
+  if (p.pid !== ctx.pid && !canManage(await roleIn(tx, p.gid, ctx.pid))) throw fail('Only the member who pitched it can close it.');
+  if (p.status === 'closed') return;
+  await tx.update('pitches', p.id, { status: 'closed', closedTs: Date.now(), closedPrice: Market.price(p.sym), closedSpy: Market.price('SPY') });
+};
+/* Item 179: group challenges. Two groups each trade a separate practice portfolio with the same starting cash for a
+   set number of weeks; the better return wins. The challenged group's Owner or an Admin accepts, declines or puts it
+   to a vote. Unanswered challenges expire after 7 days. Practice money only, no prizes. */
+const chPid = (cid, gid) => 'ch_' + cid + '_' + gid;
+const CH_OPEN = ['pending', 'voting', 'active'];
+A.challenge = async (tx, ctx, a) => {
+  await needEarly(tx, ctx, 'challenges');
+  if (config.realMoney) throw fail('Challenges use practice money, so they run on the practice site, pocketinvesting.com.');
+  if (!canManage(await roleIn(tx, a.fromGid, ctx.pid))) throw fail('Only Owners and Admins can challenge another group.');
+  const from = await tx.get('groups', a.fromGid), to = await tx.get('groups', a.toGid);
+  if (!to || a.toGid === a.fromGid || (rulesOf(to).hidden && !(await roleIn(tx, a.toGid, ctx.pid)))) throw fail('Pick another group.');
+  const weeks = [1, 2, 4, 8, 12].includes(Number(a.weeks)) ? Number(a.weeks) : 4, cash = [1000, 10000, 100000].includes(Number(a.cash)) ? Number(a.cash) : 10000;
+  const open = (await tx.find('challenges', {})).filter(c => CH_OPEN.includes(c.status));
+  if (open.some(c => [c.fromGid, c.toGid].includes(a.fromGid) && [c.fromGid, c.toGid].includes(a.toGid))) throw fail(`You already have a challenge with ${to.name}.`);
+  if (open.filter(c => [c.fromGid, c.toGid].includes(a.fromGid)).length >= 3) throw fail('A group can have up to 3 challenges going at once.');
+  const id = tx.newId(), now = Date.now();
+  await tx.set('challenges', id, { fromGid: a.fromGid, toGid: a.toGid, weeks, cash, byPid: ctx.pid, status: 'pending', createdTs: now, expiresTs: now + 7 * 86400000 });
+  const mgrs = (await tx.find('memberships', { gid: a.toGid })).filter(m => canManage(m.role)).map(m => m.pid);
+  notify(tx, mgrs, { title: `${from.name} challenged ${to.name}`, body: `${weeks} week${weeks === 1 ? '' : 's'}, ${cash.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })} in practice money each. Accept, decline or put it to a vote.`, url: '/#/challenge/' + id, tag: 'chal-' + id, kind: 'approvals', gid: a.toGid });
+  return { id };
+};
+async function startChallenge(tx, c){
+  const now = Date.now();
+  await tx.update('challenges', c.id, { status: 'active', startTs: now, endTs: now + c.weeks * 7 * 86400000 });
+  for (const gid of [c.fromGid, c.toGid]) await tx.set('portfolios', chPid(c.id, gid), { kind: 'challenge', cid: c.id, gid, cash: c.cash, startValue: c.cash, positions: {}, createdTs: now });
+  const A2 = await tx.get('groups', c.fromGid), B2 = await tx.get('groups', c.toGid);
+  for (const [g, o] of [[A2, B2], [B2, A2]]){
+    await tx.set('posts', tx.newId(), { pid: g.ownerPid, ts: now, groupId: g.id, system: true, text: `Challenge on: ${g.name} vs ${o.name} for ${c.weeks} week${c.weeks === 1 ? '' : 's'}, practice money only. Owners, Admins and the Lead Trader trade the challenge portfolio.` });
+    notify(tx, (await tx.find('memberships', { gid: g.id })).map(m => m.pid), { title: `Challenge on: ${g.name} vs ${o.name}`, body: `${c.weeks} week${c.weeks === 1 ? '' : 's'} with practice money. Best return wins.`, url: '/#/challenge/' + c.id, tag: 'chal-' + c.id, kind: 'social', gid: g.id });
+  }
+}
+A.answerChallenge = async (tx, ctx, a) => {
+  const c = await tx.get('challenges', a.id); if (!c) throw fail('Challenge not found.');
+  if (!canManage(await roleIn(tx, c.toGid, ctx.pid))) throw fail('Only Owners and Admins of the challenged group can answer.');
+  if (c.status !== 'pending') throw fail(c.status === 'voting' ? 'The group is already voting on this.' : 'This challenge has already been answered.');
+  if (Date.now() > c.expiresTs){ await tx.update('challenges', c.id, { status: 'expired' }); throw fail('This challenge has expired.'); }
+  const from = await tx.get('groups', c.fromGid), to = await tx.get('groups', c.toGid), fromMgrs = (await tx.find('memberships', { gid: c.fromGid })).filter(m => canManage(m.role)).map(m => m.pid);
+  if (a.answer === 'accept') return startChallenge(tx, c);
+  if (a.answer === 'decline'){ await tx.update('challenges', c.id, { status: 'declined', answeredTs: Date.now(), answeredBy: ctx.pid });
+    notify(tx, fromMgrs, { title: `${to.name} declined the challenge`, body: 'Try another group, or ask again later.', url: '/#/challenge/' + c.id, tag: 'chal-' + c.id, kind: 'social', gid: c.fromGid }); return; }
+  if (a.answer !== 'vote') throw fail('Accept, decline or put it to a vote.');
+  const rules = rulesOf(to), prid = tx.newId(), now = Date.now();
+  await tx.set('proposals', prid, { gid: c.toGid, authorPid: ctx.pid, type: 'challenge', challengeId: c.id, title: `Accept ${from.name}'s challenge?`, details: `${c.weeks} week${c.weeks === 1 ? '' : 's'}, ${c.cash.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })} in practice money for each group. The better return wins. No prizes. If the vote passes, the challenge starts right away.`,
+    createdTs: now, deadlineTs: now + rules.votingDays * 86400000, status: 'open' });
+  await tx.update('challenges', c.id, { status: 'voting', proposalId: prid, answeredTs: now, answeredBy: ctx.pid });
+  notify(tx, (await tx.find('memberships', { gid: c.toGid })).filter(m => canVote(m.role) && m.pid !== ctx.pid).map(m => m.pid), { title: `Vote: accept ${from.name}'s challenge?`, body: `${to.name} is voting on a ${c.weeks}-week practice-money challenge.`, url: '/#/group/' + c.toGid + '/proposals', tag: 'prop-' + prid, kind: 'votes', gid: c.toGid });
+  notify(tx, fromMgrs, { title: `${to.name} is voting on your challenge`, body: 'The challenge starts if the vote passes.', url: '/#/challenge/' + c.id, tag: 'chal-' + c.id, kind: 'social', gid: c.fromGid });
+};
+A.cancelChallenge = async (tx, ctx, a) => {
+  const c = await tx.get('challenges', a.id); if (!c) throw fail('Challenge not found.');
+  if (!canManage(await roleIn(tx, c.fromGid, ctx.pid))) throw fail('Only Owners and Admins of the group that sent it can withdraw it.');
+  if (!['pending', 'voting'].includes(c.status)) throw fail("This challenge can't be withdrawn now.");
+  await tx.update('challenges', c.id, { status: 'withdrawn' });
+  if (c.proposalId){ const pr = await tx.get('proposals', c.proposalId); if (pr && pr.status === 'open') await tx.update('proposals', pr.id, { status: 'failed', closedTs: Date.now(), note: 'Challenge withdrawn' }); }
+};
+const chValue = pf => !pf ? 0 : (pf.cash || 0) + Object.entries(pf.positions || {}).reduce((t, [s, x]) => t + x.shares * Market.price(s), 0);
+async function settleChallenges(tx){
+  const now = Date.now(); let n = 0;
+  for (const c of await tx.find('challenges', {})){
+    if (c.status === 'pending' && now > c.expiresTs){ await tx.update('challenges', c.id, { status: 'expired' }); n++;
+      const to = await tx.get('groups', c.toGid); notify(tx, (await tx.find('memberships', { gid: c.fromGid })).filter(m => canManage(m.role)).map(m => m.pid), { title: 'Challenge expired', body: `${to ? to.name : 'The other group'} didn't answer in 7 days.`, url: '/#/challenge/' + c.id, tag: 'chal-' + c.id, kind: 'social', gid: c.fromGid }); }
+    else if (c.status === 'voting' && c.proposalId){
+      const t = await tally(tx, c.proposalId); if (!t || !t.closed) continue;
+      if (t.pr.status === 'open') await tx.update('proposals', c.proposalId, { status: t.result, closedTs: now });
+      if (t.result === 'passed'){ await tx.update('proposals', c.proposalId, { executed: true, executedTs: now }); await startChallenge(tx, Object.assign({}, c, { status: 'voting' })); }
+      else { await tx.update('challenges', c.id, { status: 'declined' }); const to = await tx.get('groups', c.toGid);
+        notify(tx, (await tx.find('memberships', { gid: c.fromGid })).filter(m => canManage(m.role)).map(m => m.pid), { title: `${to ? to.name : 'The other group'} voted no`, body: 'The challenge is off.', url: '/#/challenge/' + c.id, tag: 'chal-' + c.id, kind: 'social', gid: c.fromGid }); }
+      n++;
+    } else if (c.status === 'active' && now > c.endTs){
+      const va = chValue(await tx.get('portfolios', chPid(c.id, c.fromGid))), vb = chValue(await tx.get('portfolios', chPid(c.id, c.toGid)));
+      const ra = va / c.cash - 1, rb = vb / c.cash - 1, winner = Math.abs(ra - rb) < 1e-6 ? null : ra > rb ? c.fromGid : c.toGid;
+      await tx.update('challenges', c.id, { status: 'done', doneTs: now, results: { [c.fromGid]: ra, [c.toGid]: rb }, winner });
+      const A2 = await tx.get('groups', c.fromGid), B2 = await tx.get('groups', c.toGid), pc = x => (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(2) + '%';
+      const line = winner ? `${(winner === c.fromGid ? A2 : B2).name} won the challenge, ${pc(winner === c.fromGid ? ra : rb)} to ${pc(winner === c.fromGid ? rb : ra)}.` : `The challenge ended in a tie at ${pc(ra)}.`;
+      for (const g of [A2, B2]){ if (!g) continue; await tx.set('posts', tx.newId(), { pid: g.ownerPid, ts: now, groupId: g.id, system: true, text: line + ' Practice money, no prizes.' });
+        notify(tx, (await tx.find('memberships', { gid: g.id })).map(m => m.pid), { title: 'Challenge over', body: line, url: '/#/challenge/' + c.id, tag: 'chal-' + c.id, kind: 'social', gid: g.id }); }
+      n++;
+    }
+  }
+  return n;
+}
+A.challengeTrade = async (tx, ctx, a) => {
+  await needProfile(tx, ctx);
+  if (config.realMoney) throw fail('Challenges run on the practice site.');
+  const c = await tx.get('challenges', a.cid); if (!c || ![c.fromGid, c.toGid].includes(a.gid)) throw fail('Challenge not found.');
+  if (!canTradeFor(await roleIn(tx, a.gid, ctx.pid))) throw fail('Owners, Admins and the Lead Trader trade for the group.');
+  if (c.status !== 'active' || Date.now() > c.endTs) throw fail('This challenge isn\'t running.');
+  if (!Market.canFillNow(await clockMode(tx))) throw fail('Markets are closed. Challenge trades fill during market hours.');
+  const s = sym(String(a.sym || '').toUpperCase().trim()), sd = side(a.side), px = Market.price(s), cp = chPid(c.id, a.gid), pf = await tx.get('portfolios', cp);
+  const shares = sd === 'sell' && a.all ? ((pf.positions || {})[s] || {}).shares || 0 : a.dollars != null ? Math.floor(Number(a.dollars) / px * 1000) / 1000 : num(a.shares);
+  if (!(shares > 0)) throw fail('Enter an amount.');
+  return executeTrade(tx, cp, s, sd, shares, { copyOf: 'challenge:' + c.id });
+};
+
+/* Item 186: fantasy investing leagues. Friends each get the same practice cash in a separate league portfolio
+   and compete on returns over a set number of weeks. Practice money only, no prizes. */
+const leaguePid = (lid, pid) => 'lg_' + lid + '_' + pid;
+A.createLeague = async (tx, ctx, a) => {
+  await needProfile(tx, ctx);
+  await needEarly(tx, ctx, 'leagues');
+  if (config.realMoney) throw fail('Leagues are on the practice site, pocketinvesting.com.');
+  const name = str(a.name, 60).trim(); if (!name) throw fail('Name your league.');
+  const weeks = [1, 2, 4, 8, 12].includes(Number(a.weeks)) ? Number(a.weeks) : 4, cash = [1000, 10000, 100000].includes(Number(a.cash)) ? Number(a.cash) : 10000;
+  const mine = (await tx.find('leagues', { ownerPid: ctx.pid })).filter(l => l.endTs > Date.now()); if (mine.length >= 5) throw fail('You can run up to 5 leagues at a time.');
+  const id = tx.newId(), start = Date.now(), code = 'L' + tx.newId().slice(0, 6).toUpperCase();
+  await tx.set('leagues', id, { name, ownerPid: ctx.pid, code, weeks, cash, startTs: start, endTs: start + weeks * 7 * 86400000, createdTs: start });
+  await joinLeagueAs(tx, id, ctx.pid, cash);
+  return { id, code };
+};
+async function joinLeagueAs(tx, lid, pid, cash){
+  await tx.set('leagueMembers', lid + '__' + pid, { lid, pid, joinedTs: Date.now() });
+  const lp = leaguePid(lid, pid);
+  if (!(await tx.get('portfolios', lp))) await tx.set('portfolios', lp, { kind: 'league', lid, owner: pid, cash, startValue: cash, positions: {}, createdTs: Date.now() });
+}
+A.joinLeague = async (tx, ctx, a) => {
+  await needProfile(tx, ctx);
+  await needEarly(tx, ctx, 'leagues');
+  if (config.realMoney) throw fail('Leagues are on the practice site, pocketinvesting.com.');
+  const l = (await tx.find('leagues', { code: String(a.code || '').toUpperCase().trim() }))[0]; if (!l) throw fail("That league code isn't valid.");
+  if (l.endTs < Date.now()) throw fail('That league has ended.');
+  if (await tx.get('leagueMembers', l.id + '__' + ctx.pid)) return { id: l.id };
+  if ((await tx.find('leagueMembers', { lid: l.id })).length >= 50) throw fail('That league is full (50 players).');
+  await joinLeagueAs(tx, l.id, ctx.pid, l.cash);
+  const me = (await tx.get('profiles', ctx.pid)) || {};
+  notify(tx, [l.ownerPid], { title: `${me.name || 'Someone'} joined ${l.name}`, body: 'Your league is filling up.', url: '/#/league/' + l.id, tag: 'league-' + l.id, kind: 'social' });
+  return { id: l.id };
+};
+A.leaveLeague = async (tx, ctx, a) => { const l = await tx.get('leagues', a.id); if (!l) throw fail('League not found.'); if (l.ownerPid === ctx.pid) throw fail("You run this league, so you can't leave it."); await tx.del('leagueMembers', a.id + '__' + ctx.pid); };
+A.leagueTrade = async (tx, ctx, a) => {
+  await needProfile(tx, ctx);
+  if (config.realMoney) throw fail('Leagues are on the practice site, pocketinvesting.com.');
+  const l = await tx.get('leagues', a.lid); if (!l) throw fail('League not found.');
+  if (!(await tx.get('leagueMembers', l.id + '__' + ctx.pid))) throw fail('Join the league first.');
+  if (Date.now() > l.endTs) throw fail('This league has ended.');
+  if (!Market.canFillNow(await clockMode(tx))) throw fail('Markets are closed. League trades fill during market hours.');
+  const s = sym(a.sym), sd = side(a.side), px = Market.price(s), lp = leaguePid(l.id, ctx.pid), pf = await tx.get('portfolios', lp);
+  const shares = sd === 'sell' && a.all ? ((pf.positions || {})[s] || {}).shares || 0 : a.dollars != null ? Math.floor(Number(a.dollars) / px * 1000) / 1000 : num(a.shares);
+  if (!(shares > 0)) throw fail('Enter an amount.');
+  return executeTrade(tx, lp, s, sd, shares, { copyOf: 'league:' + l.id });
+};
+/* Item 185: try a famous portfolio's mix with practice money (Pro). Weights come from the 13F page. */
+A.buyMix = async (tx, ctx, a) => {
+  await needProfile(tx, ctx);
+  await needEarly(tx, ctx, 'famous');
+  if (config.realMoney) throw fail('Trying a mix is for practice money.');
+  if (!Market.canFillNow(await clockMode(tx))) throw fail('Markets are closed. Try again during market hours.');
+  const amount = Number(a.amount); if (!(amount >= 10)) throw fail('Enter at least $10.');
+  const mine = await tx.get('portfolios', ctx.pid); if (!mine || amount > mine.cash + 0.01) throw fail('Not enough cash for this amount.');
+  const w = (Array.isArray(a.mix) ? a.mix : []).filter(x => x && Market.MAP[x.sym] && Number(x.w) > 0).slice(0, 40), tot = w.reduce((t, x) => t + Number(x.w), 0);
+  if (!w.length) throw fail('None of these holdings can be traded on Pocket yet.');
+  const filled = [], skipped = [];
+  for (const x of w){ const dollars = amount * Number(x.w) / tot, px = Market.price(x.sym), sh = Math.floor(dollars / px * 1000) / 1000;
+    if (dollars < 1 || sh <= 0){ skipped.push(x.sym); continue; }
+    const t = await executeTrade(tx, ctx.pid, x.sym, 'buy', sh, { copyOf: 'mix:' + String(a.source || '').slice(0, 40) }); filled.push({ sym: x.sym, shares: t.shares, price: t.price }); }
+  return { filled, skipped };
+};
+A.copyInvestor = async (tx, ctx, a) => { await needProfile(tx, ctx); needFeature('copyInvestors', 'Copying is paused for now. Try again later.'); if (await blockedBy(tx, a.pid, ctx.pid)) throw fail("You can't interact with this member."); if (config.realMoney && !(await isPro(tx, ctx.pid))) throw fail('Copying investors is part of Pro.'); /* item 166: copying with practice money is free */ if (a.pid === ctx.pid) throw fail("You can't copy yourself."); await tx.set('copies', ctx.pid + '__' + a.pid, { from: ctx.pid, to: a.pid, copyPct: 1, ts: Date.now() }); };
 A.stopCopying = async (tx, ctx, a) => tx.del('copies', ctx.pid + '__' + a.pid);
 A.report = async (tx, ctx, a) => { await needProfile(tx, ctx); const kind = ['photo', 'post', 'comment', 'member'].includes(a.kind) ? a.kind : 'group';
   if (kind === 'post' && !(await tx.get('posts', a.postId))) throw fail('Post not found.'); if (kind === 'comment' && !(await tx.get('comments', a.commentId))) throw fail('Comment not found.');
@@ -827,7 +1332,8 @@ A.requestJoin = async (tx, ctx, a) => {
 async function decideJoin(tx, id, approve){
   const r = await tx.get('joinRequests', id); if (!r) return;
   if (approve){ const g = await tx.get('groups', r.gid); const rules = rulesOf(g); await checkJoin(tx, g, r.pid, rules);
-    await tx.set('memberships', r.gid + '__' + r.pid, { gid: r.gid, pid: r.pid, role: (await isPro(tx, r.pid)) ? 'member' : 'observer', copyPct: rules.defaultCopyPct, joinedTs: Date.now(), rulesAcceptedTs: r.acceptedRules ? r.ts : null }); }
+    const full = await isPro(tx, r.pid); if (full) await groupPlanCheck(tx, g, true);
+    await tx.set('memberships', r.gid + '__' + r.pid, { gid: r.gid, pid: r.pid, role: full ? 'member' : 'observer', copyPct: rules.defaultCopyPct, joinedTs: Date.now(), rulesAcceptedTs: r.acceptedRules ? r.ts : null }); }
   await tx.update('joinRequests', id, { status: approve ? 'approved' : 'declined', decidedTs: Date.now() });
   const gg = await tx.get('groups', r.gid);
   if (gg) notify(tx, [r.pid], approve ? { title: "You're in: " + gg.name, body: 'Your request to join was approved. Say hello in the group.', url: '/#/group/' + r.gid, tag: 'join-' + r.gid }
@@ -889,6 +1395,13 @@ A.startOver = async (tx, ctx) => {
   await tx.update('portfolios', ctx.pid, { cash: START_CASH, positions: {}, startValue: START_CASH, resetTs: Date.now(), resets: (pf.resets || 0) + 1 });
   for (const r of await tx.find('copyRequests', { memberPid: ctx.pid })) if (r.status === 'pending' || r.status === 'queued') await tx.update('copyRequests', r.id, { status: 'expired' });
 };
+/* Item 197: copy controls for an investor you copy (pid) or a group you're in (gid). */
+A.setCopyControls = async (tx, ctx, a) => {
+  await needProfile(tx, ctx); const c = copyrules.clean(a || {});
+  const patch = { maxUsd: c.maxUsd, exclude: c.exclude, excludeSectors: c.excludeSectors }; if (c.copyPct !== undefined) patch.copyPct = c.copyPct; if (c.copyPaused !== undefined) patch.copyPaused = c.copyPaused;
+  if (a.gid){ const id = a.gid + '__' + ctx.pid, m = await tx.get('memberships', id); if (!m) throw fail('Join the group first.'); if (m.role === 'observer') throw fail("Observers don't copy the group."); await tx.update('memberships', id, patch); }
+  else { const id = ctx.pid + '__' + a.pid; if (!(await tx.get('copies', id))) throw fail("You aren't copying them."); await tx.update('copies', id, patch); }
+};
 /* Copy stop-loss, per investor you copy or group you're in: past a drop, ask to sell or stop copying. */
 A.setCopyStop = async (tx, ctx, a) => {
   await needProfile(tx, ctx); const pct = a.pct ? Math.max(5, Math.min(50, Math.round(Number(a.pct)))) : null, action = a.action === 'stop' ? 'stop' : 'ask';
@@ -922,11 +1435,21 @@ async function copyStopCheck(tx){
   return made;
 }
 A.setNotifPrefs = async (tx, ctx, a) => {
-  await needProfile(tx, ctx);
+  const prof = await needProfile(tx, ctx);
   const hhmm = v => /^\d{1,2}:\d{2}$/.test(v || '') ? v : null;
-  const q = a.quiet || {};
-  await tx.update('profiles', ctx.pid, { notif: { weeklyRecap: a.weeklyRecap !== false, approvals: a.approvals !== false, votes: a.votes !== false, social: a.social !== false, news: a.news === true, approvalsInQuiet: a.approvalsInQuiet !== false,
-    mutedGroups: Array.isArray(a.mutedGroups) ? a.mutedGroups.slice(0, 50).map(String) : [], quiet: { on: !!q.on, start: hhmm(q.start) || '22:00', end: hhmm(q.end) || '07:00' }, tz: str(a.tz, 60) || 'America/New_York' } });
+  const q = a.quiet || {}, cats = require('./notifcats');
+  /* Item 183: one choice per category (Push, Email, Both, Off). The older on/off fields are kept in step so every part of the server reads the same thing. */
+  const ch = a.ch ? cats.clean(a.ch) : cats.chOf(Object.assign({}, prof.notif || {}, { weeklyRecap: a.weeklyRecap !== false, approvals: a.approvals !== false, votes: a.votes !== false, social: a.social !== false, news: a.news === true }), null);
+  const push = k => ['push', 'both'].includes(ch[k]);
+  const groupMode = {}; if (a.groupMode && typeof a.groupMode === 'object') for (const [g, m] of Object.entries(a.groupMode).slice(0, 80)) if (['email', 'mute'].includes(m)) groupMode[String(g).slice(0, 60)] = m;
+  const muted = a.groupMode ? Object.keys(groupMode).filter(g => groupMode[g] === 'mute') : (Array.isArray(a.mutedGroups) ? a.mutedGroups.slice(0, 50).map(String) : []);
+  if (!a.groupMode) for (const g of muted) groupMode[g] = 'mute';
+  await tx.update('profiles', ctx.pid, { notif: { ch, groupMode, weeklyRecap: push('recap'), approvals: push('approvals'), votes: push('votes'), social: push('social'), news: push('news'), mentions: push('mentions'), alerts: push('alerts'),
+    approvalsInQuiet: a.approvalsInQuiet !== false, mutedGroups: muted, quiet: { on: !!q.on, start: hhmm(q.start) || '22:00', end: hhmm(q.end) || '07:00' }, tz: str(a.tz, 60) || 'America/New_York' } });
+  if (a.ch && ctx.userId){
+    const mail = {}; for (const [k, c] of Object.entries(cats.CATS)) if (c.email) mail[c.email] = ['email', 'both'].includes(ch[k]);
+    await tx.query(`UPDATE users SET email_prefs = coalesce(email_prefs, '{}'::jsonb) || $2::jsonb WHERE id = $1`, [ctx.userId, JSON.stringify(mail)]);
+  }
 };
 
 /* ---------- watchlists, profile tags, pinned announcements ---------- */
@@ -1005,12 +1528,20 @@ A.resolveReport = async (tx, ctx, a) => { needAdmin(ctx); await tx.update('repor
 A.resetAll = async (tx, ctx) => { needAdmin(ctx); return require('./seed').reset(tx); };
 
 /* background job: expire stale requests and fill buy-at-open orders */
+let lastJournalCheck = 0;
 async function housekeeping(tx){
   for (const g of await tx.find('groups', {})) if (g.vacation && g.vacation.until <= Date.now()) await endVacation(tx, g.id, 'The return date has passed, so vacation mode ended.');
   const mode = await clockMode(tx), now = Date.now(); let n = 0;
   for (const r of await tx.find('copyRequests', { status: 'pending' })) if (requestState(r, now) === 'expired'){ await tx.update('copyRequests', r.id, { status: 'expired' }); n++; }
   for (const rv of await tx.find('reviews', { status: 'pending' })) if (now > rv.expiresTs){ await releaseReview(tx, rv, 'auto'); n++; }
   await settleReviews(tx);
+  n += await settleChallenges(tx);
+  n += await scorePredictions(tx);
+  /* item 201: journal review reminders, checked every 10 minutes */
+  { lastJournalCheck = now;
+    for (const r of (await tx.query(`SELECT id, data FROM doc_journal WHERE (data->>'reviewTs')::bigint <= $1 AND NOT (data ? 'reviewNotified')`, [now]).catch(() => ({ rows: [] }))).rows){
+      await tx.update('journal', r.id, { reviewNotified: now });
+      notify(tx, [r.data.pid], { title: 'Time to review a journal note', body: (r.data.sym ? r.data.sym + ': ' : '') + String(r.data.text).slice(0, 120), url: '/#/journal/' + r.id, tag: 'journal-' + r.id, kind: 'alerts' }); n++; } }
   n += await runRecurring(tx);
   if (Market.canFillNow(mode, now)) for (const r of await tx.find('copyRequests', { status: 'queued' })){ try { await fillRequest(tx, r); n++; } catch (e){ if (!e.userFacing) throw e; await tx.update('copyRequests', r.id, { status: 'declined', note: e.message, decidedTs: Date.now() }); } }
   return n;
@@ -1035,4 +1566,4 @@ async function deleteAccountDocs(tx, pid){
   await by('saves', 'pid'); await by('goals', 'pid'); await by('recurring', 'pid');
   await tx.del('portfolios', pid); await tx.del('profiles', pid);
 }
-module.exports = { INTERESTS, copyStopCheck, canApprove, approvers, MONEY_OFFICERS, actions: A, housekeeping, deleteAccountDocs, rulesOf, UserError, START_CASH, personalTrade, groupTrade, TAGS };
+module.exports = { dropPro, groupPlanCheck, INTERESTS, copyStopCheck, canApprove, approvers, MONEY_OFFICERS, actions: A, housekeeping, deleteAccountDocs, rulesOf, UserError, START_CASH, personalTrade, groupTrade, TAGS };

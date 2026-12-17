@@ -12,7 +12,9 @@ function tagsSheet(){
 
 function wireWouldPay(sh){ let v = null; sh.querySelectorAll('[data-wpk]').forEach(b => b.onclick = () => { v = b.dataset.wpk; sh.querySelectorAll('[data-wpk]').forEach(x => x.classList.toggle('on', x === b)); }); return () => v; }
 
-function upgradeSheet(then){
+/* Pro: with paid plans on this site, the Stripe sheet (24-billing.js); otherwise the free beta switch. */
+function upgradeSheet(then, need){ return billingOn() ? proSheet(then, need) : upgradeSheetBeta(then, need); }
+function upgradeSheetBeta(then){
   openModal(`<header><h2>Pocket Investing Pro</h2><button class="x" data-close aria-label="Close">×</button></header>
     <p class="muted" style="margin-top:0">Everything in Free, plus the features that let you invest alongside others.</p>
     <div class="list" style="margin:14px 0">

@@ -282,14 +282,19 @@ async function newsAlerts(items){
   for (const uid of users){
     const pid = 'u_' + uid;
     const prof = ((await q('SELECT data FROM doc_profiles WHERE id = $1', [pid])).rows[0] || {}).data;
-    if (!prof || !prof.notif || prof.notif.news !== true || !push.allowed(prof, 'news')) continue;
+    if (!require('./features').isOn('news') || !prof || !prof.notif || prof.notif.news !== true || !push.allowed(prof, 'news')) continue;
+    /* Item 169: news alerts are part of Pro ("Advanced News"). Headlines stay free for everyone. */
+    if (!(prof.kind === 'demo' || prof.plan === 'pro')) continue;
     const pf = ((await q('SELECT data FROM doc_portfolios WHERE id = $1', [pid])).rows[0] || {}).data || {};
     const mine = new Set(Object.keys(pf.positions || {}).concat(prof.watchlist || []));
+    /* stocks held in linked brokerages and bought in the Alpaca account count too */
+    for (const r of (await q('SELECT positions FROM snap_accounts WHERE user_id = $1', [uid]).catch(() => ({ rows: [] }))).rows) for (const p of (r.positions || [])) if (p && p.sym) mine.add(String(p.sym).toUpperCase());
+    for (const r of (await q(`SELECT DISTINCT sym FROM real_orders WHERE user_id = $1 AND side = 'buy'`, [uid]).catch(() => ({ rows: [] }))).rows) mine.add(r.sym);
     const hit = recent.find(i => i.symbols.some(s => mine.has(s))); if (!hit) continue;
     const c = (await q(`INSERT INTO news_alerts (user_id, day, n) VALUES ($1, $2, 1) ON CONFLICT (user_id, day) DO UPDATE SET n = news_alerts.n + 1 RETURNING n`, [uid, day])).rows[0].n;
     if (c > 3) continue;
     const sym = hit.symbols.find(s => mine.has(s));
-    await push.send(q.pool || deps.pool, [pid], { title: sym + ' in the news', body: hit.headline.slice(0, 140), tag: 'news-' + hit.id, url: '/#/stock/' + sym });
+    await push.send(q.pool || deps.pool, [pid], { title: sym + ' in the news', body: hit.headline.slice(0, 140), tag: 'news-' + hit.id, url: '/#/stock/' + sym }, 'news');
     sent++;
   }
   return sent;
@@ -301,7 +306,7 @@ function mount(app, d){
   const { wrap, ok, bad, needUser } = d;
   app.get('/api/assets/search', wrap(async (req, res) => ok(res, { results: await search(req.query.q) })));
   app.post('/api/assets/ensure', wrap(async (req, res) => { const u = await needUser(req, res); if (!u) return; try { ok(res, { stock: await ensure(req.body.sym) }); } catch (e){ if (e.userFacing) return bad(res, e.message); throw e; } }));
-  app.get('/api/news', wrap(async (req, res) => ok(res, { news: await listNews(String(req.query.symbols || '').split(',').filter(Boolean), req.query.limit), real: config.marketData })));
+  app.get('/api/news', wrap(async (req, res) => !require('./features').isOn('news') ? ok(res, { news: [], paused: true }) : ok(res, { news: await listNews(String(req.query.symbols || '').split(',').filter(Boolean), req.query.limit), real: config.marketData })));
   /* Beta admin → Market data: settings, last results, and a live check of each Alpaca call */
   app.get('/api/admin/marketdata', wrap(async (req, res) => {
     if (!(await d.needAdmin(req, res))) return;

@@ -58,19 +58,14 @@ function vNotifySettings(embedded){
   return `${embedded ? '<p class="muted small" style="margin:14px 0 12px">Approval requests have a short window, so phone alerts matter.</p>' : `<div class="pagehead"><div>${backLink('#/u/' + Store.myPid, 'Profile')}<h1 style="margin-top:6px">Notifications</h1><p class="muted">Approval requests have a short window, so phone alerts matter.</p></div></div>`}
   <section class="panel" style="padding:18px 20px"><h2>Phone alerts</h2><p class="muted small" style="margin:6px 0 12px">${pushRow}</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap">${ps === 'off' ? '<button class="btn ember" data-act="pushon">Turn on notifications</button>' : ''}${ps === 'on' ? '<button class="btn ghost" data-act="pushtest">Send a test</button><button class="btn ghost" data-act="pushoff">Turn off on this device</button>' : ''}</div></section>
-  <section class="block"><header><h2>What to alert me about</h2></header><div class="list">
-    ${tog('n-ap', n.approvals !== false, 'Approval requests', 'Group trades, investors you copy, Risk Manager reviews and trade suggestions')}
-    ${tog('n-vo', n.votes !== false, 'New votes in my groups', '')}
-    ${tog('n-so', n.social !== false, 'Followers, copiers and join requests', '')}
-    ${tog('n-wr', n.weeklyRecap !== false, 'Weekly group recap', 'Monday mornings: trades, votes and new members in each of your groups')}
-    ${Store.site.news ? tog('n-nw', n.news === true, 'News about stocks I own or watch', 'Up to 3 a day, never during quiet hours') : ''}</div></section>
+  ${notifMatrix(n)}
   <section class="block"><header><h2>Quiet hours</h2></header><div class="list">
-    ${tog('n-qon', !!q.on, 'Pause alerts overnight', '')}
+    ${tog('n-qon', !!q.on, 'Pause phone alerts overnight', 'Alerts that come in are held and sent as one summary when quiet hours end')}
     <div class="row"><div class="grow muted">From</div><input class="input" id="n-qs" aria-label="Quiet hours start" type="time" value="${esc(q.start)}" style="width:auto"></div>
     <div class="row"><div class="grow muted">Until</div><input class="input" id="n-qe" aria-label="Quiet hours end" type="time" value="${esc(q.end)}" style="width:auto"></div>
-    ${tog('n-aq', n.approvalsInQuiet !== false, 'Still alert me for approval requests', "Approvals expire, so we recommend keeping this on")}</div></section>
-  ${emailPrefsSection(tog)}
-  ${Store.myGroups().length ? `<section class="block"><header><h2>Groups</h2></header><div class="list">${Store.myGroups().map(g => tog('n-g-' + g.id, !muted.has(g.id), esc(g.name), '')).join('')}</div></section>` : ''}
+    ${tog('n-aq', n.approvalsInQuiet !== false, 'Still alert me for copy requests', "Copy requests expire, so we recommend keeping this on")}</div></section>
+  ${Store.myGroups().length ? `<section class="block"><header><h2>Groups</h2></header><p class="small muted" style="margin:-4px 0 10px">For posts, votes and mentions in each group. Copy requests always follow your choice above.</p><div class="list">${Store.myGroups().map(g => { const m = (n.groupMode || {})[g.id] || (muted.has(g.id) ? 'mute' : 'all');
+    return `<div class="row"><div class="grow"><b>${esc(g.name)}</b></div><select class="input" data-gmode="${esc(g.id)}" aria-label="Notifications for ${esc(g.name)}" style="width:auto">${[['all', 'Follow my settings'], ['email', 'Email only'], ['mute', 'Muted']].map(([k, l]) => `<option value="${k}"${m === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`; }).join('')}</div></section>` : ''}
   <p style="margin-top:18px"><button class="btn" data-act="savenotif">Save settings</button></p>`;
 }
 
@@ -91,17 +86,50 @@ async function pushOn(){
 
 async function pushOff(){ const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub){ await Store.http('POST', '/api/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } }
 
-/* Item 96: which emails to get. Each one also has a one-click "turn off" link in its footer. */
-function emailPrefsSection(tog){
-  const E = Store.email; if (!E || Store.site.demoSite) return '';
-  const pr = E.prefs || {}, on = k => pr[k] !== false;
-  const note = !E.address ? 'Add an email address in Profile to get these.' : !E.verified ? 'Confirm your email address to start getting these.' : `Sent to ${esc(E.address)}. Security emails, like password resets, always go out.`;
-  return `<section class="block"><header><h2>Emails</h2></header><p class="small muted" style="margin:-4px 0 10px">${note}</p><div class="list">
-    ${tog('e-ap', on('approvals'), 'Approval requests', "Only if you haven't opened Pocket in about 15 minutes and the request is still waiting")}
-    ${tog('e-al', on('alerts'), 'Price alerts', 'When a price alert you set goes off')}
-    ${tog('e-su', on('support'), 'Replies to your support requests', '')}
-    ${tog('e-vo', on('votes'), 'Votes closing soon', "A reminder before a vote you haven't voted on closes")}
-    ${tog('e-me', on('mentions'), 'Mentions', "When someone mentions you and you haven't seen it in the app")}
-    ${Store.site.alpacaConnect ? tog('e-se', on('setup'), 'Account setup reminders', "If you start connecting your Alpaca account and don't finish") : ''}
-    ${tog('e-re', on('recap'), 'Weekly recap and Pocket news', '')}</div></section>`;
+/* Item 183: one row per kind of notification, each set to Push, Email, Both or Off. Some can't be turned off,
+   only moved between push and email. Mirrors server/notifcats.js. */
+const NOTIF_CATS = [
+  ['mentions', 'Mentions and replies', 'When someone @mentions you, or replies to your post', ['push', 'email', 'both', 'off'], 'both'],
+  ['chat', 'Posts in my groups', 'Like a chat app: several posts in a group become one notification', ['push', 'email', 'both', 'off'], 'push'],
+  ['follows', 'Trades by investors I follow', 'Pro: the moment they trade. Free: a daily summary', ['push', 'email', 'both', 'off'], 'push'],
+  ['votes', 'Group votes, proposals and meetings', 'New votes, and a reminder before a vote you haven\u2019t voted on closes', ['push', 'email', 'both', 'off'], 'both'],
+  ['approvals', 'Copy requests', 'Trades from investors and groups you copy. Emails only go out if you haven\u2019t opened Pocket in about 15 minutes', ['push', 'email', 'both'], 'both'],
+  ['social', 'Followers, copiers and join requests', '', ['push', 'email', 'both', 'off'], 'push'],
+  ['alerts', 'Price alerts', 'When a price alert you set goes off', ['push', 'email', 'both', 'off'], 'both'],
+  ['news', 'News on stocks I own or watch', 'Pro. Up to 3 a day, for stocks in any of your accounts', ['push', 'off'], 'off'],
+  ['reminders', 'Earnings reminders and insider trades', 'Pro. The day before earnings for stocks you own or watch, and insider buys and sells filed with the SEC', ['push', 'email', 'both', 'off'], 'push'],
+  ['digest', 'News digest on my holdings', 'Pro. A roundup of news on stocks in your accounts, daily or weekly', ['push', 'email', 'both', 'off'], 'email'],
+  ['recap', 'Weekly recaps', 'Monday mornings: trades, votes and new members in your groups', ['push', 'email', 'both', 'off'], 'email'],
+  ['support', 'Replies to my support requests', '', ['push', 'email', 'both'], 'both'],
+  ['setup', 'Account setup reminders', 'If you start connecting your Alpaca account and don\u2019t finish', ['email', 'off'], 'email'],
+  ['product', 'Pocket news and partner offers', 'Occasional. Off unless you turn it on', ['email', 'off'], 'off'],
+  ['account', 'Orders, deposits, security, billing and statements', 'Always sent. Choose how. Security emails, like password resets, always go by email too', ['push', 'email', 'both'], 'both']
+];
+const NOTIF_LABEL = { push: 'Push', email: 'Email', both: 'Both', off: 'Off' };
+/* The member's current choices, from the new setting or, for older accounts, from the separate push and email switches. */
+function notifChoices(n){
+  n = n || {}; const saved = n.ch || {}, e = (Store.email && Store.email.prefs) || {};
+  const legacy = !n.ch && (['approvals', 'votes', 'social', 'news', 'weeklyRecap'].some(k => k in n) || Object.keys(e).length > 0);
+  const PUSH = { chat: 'chat', follows: 'follows', mentions: 'mentions', votes: 'votes', approvals: 'approvals', social: 'social', alerts: 'alerts', news: 'news', recap: 'weeklyRecap', support: 'support', account: 'account' };
+  const MAIL = { chat: 'chat', follows: 'follows', mentions: 'mentions', votes: 'votes', approvals: 'approvals', social: 'social', alerts: 'alerts', recap: 'recap', support: 'support', setup: 'setup', product: 'product', account: 'account' };
+  const out = {};
+  for (const [k, , , opts, dflt] of NOTIF_CATS){
+    if (opts.includes(saved[k])){ out[k] = saved[k]; continue; }
+    if (!legacy || (!(PUSH[k] && PUSH[k] in n) && !(MAIL[k] && MAIL[k] in e))){ out[k] = dflt; continue; }
+    const p = PUSH[k] ? (k === 'news' ? n.news === true : n[PUSH[k]] !== false) : false, m = MAIL[k] ? (k === 'product' ? e.product === true : e[MAIL[k]] !== false) : false;
+    let v = p && m ? 'both' : p ? 'push' : m ? 'email' : 'off';
+    if (!opts.includes(v)) v = v === 'both' ? (opts.includes('push') ? 'push' : 'email') : v !== 'off' && opts.includes('off') ? 'off' : dflt;
+    out[k] = v;
+  }
+  return out;
 }
+function notifMatrix(n){
+  const ch = notifChoices(n), E = Store.email, demo = Store.site.demoSite;
+  const cats = NOTIF_CATS.filter(([k]) => (k !== 'setup' || Store.site.alpacaConnect) && (k !== 'news' || Store.site.news) && (k !== 'account' || Store.site.realMoney || billingOn()));
+  const mailNote = demo ? 'Emails aren\u2019t sent from the demo.' : !E || !E.address ? 'Add an email address in Profile to get emails.' : !E.verified ? 'Confirm your email address to start getting emails.' : `Emails go to ${esc(E.address)}.`;
+  return `<section class="block"><header><h2>What to send, and how</h2></header><p class="small muted" style="margin:-4px 0 10px">${mailNote} Emails you choose instead of push are bundled, at most about one an hour for each kind.</p><div class="list">
+    ${cats.map(([k, label, hint, opts]) => `<div class="row" style="flex-wrap:wrap"><div class="grow" style="min-width:200px"><b>${label}</b>${hint ? `<div class="small muted">${hint}</div>` : ''}</div>
+      <div class="seg" role="radiogroup" aria-label="${esc(label)}" data-nch="${k}">${opts.map(o => `<button type="button" role="radio" data-k="${o}" class="${ch[k] === o ? 'on' : ''}" aria-checked="${ch[k] === o}">${NOTIF_LABEL[o]}</button>`).join('')}</div></div>`).join('')}</div></section>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-nch] button'); if (!b) return; const seg = b.parentElement;
+  seg.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }); });
