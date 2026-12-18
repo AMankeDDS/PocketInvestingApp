@@ -239,7 +239,10 @@ function vStatements(){
    and for a sell, the account that holds the stock. */
 function rTradeSheet(sym, side, acctId){
   const R = ui.real, first = pickTradeAccount(sym, side, acctId); if (!first) return false;
-  const st = { sym: sym || 'AAPL', side: side || 'buy', by: side === 'sell' ? 'shares' : 'dollars', amt: '', step: 'edit', type: 'market', lp: '', tif: 'day', chip: null, acct: first, offer: null, aud: defaultAudience() };
+  const st = { sym: sym || 'AAPL', side: side || 'buy', by: side === 'sell' ? 'shares' : 'dollars', amt: '', step: 'edit', type: 'market', lp: '', tif: 'day', ext: false, chip: null, acct: first, offer: null, aud: defaultAudience() };
+  /* Item 219: extended hours (23/5) for limit orders in the member's own Alpaca account */
+  const extOK = () => !!A().alpaca && feat('extHours');
+  if (!ui.rsess || Date.now() - ui.rsess.t > 60000) Store.real.session().then(r => { ui.rsess = Object.assign(r, { t: Date.now() }); }).catch(() => {});
   const A = () => tradeAccounts().find(a => a.id === st.acct) || tradeAccounts().find(a => a.canTrade);
   if (!A().notional) st.by = 'shares';
   const held = () => +(((A().positions || []).find(p => p.sym === st.sym) || {}).qty || 0);
@@ -274,8 +277,9 @@ function rTradeSheet(sym, side, acctId){
           ${lowPriceNote(st.sym)}<input class="input" id="r-q" data-nofocus placeholder="Search name or ticker" autocomplete="off" aria-label="Search for a stock" style="margin-top:8px"><div id="r-res" class="list" style="display:none;margin-top:6px"></div></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><div class="seg" id="r-side"><button data-k="buy" class="${st.side === 'buy' ? 'on' : ''}">Buy</button><button data-k="sell" class="${st.side === 'sell' ? 'on' : ''}">Sell</button></div><div class="seg" id="r-by"><button data-k="dollars" class="${st.by === 'dollars' ? 'on' : ''}"${A().notional ? '' : ' disabled title="This brokerage takes whole shares only"'}>Dollars</button><button data-k="shares" class="${st.by === 'shares' ? 'on' : ''}">Shares</button></div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px" id="r-chips">${quickChips(st.side, st.by).map(([k, l]) => `<button class="btn sm ${st.chip === k ? '' : 'ghost'}" data-k="${k}" ${st.side === 'sell' && !held() ? 'disabled' : ''}>${l}</button>`).join('')}</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><div class="seg" id="r-type"><button data-k="market" class="${st.type === 'market' ? 'on' : ''}">Market</button><button data-k="limit" class="${st.type === 'limit' ? 'on' : ''}">Limit</button></div>${st.type === 'limit' ? `<div class="seg" id="r-tif"><button data-k="day" class="${st.tif === 'day' ? 'on' : ''}">Day</button><button data-k="gtc" class="${st.tif === 'gtc' ? 'on' : ''}">Good till canceled</button></div>` : ''}</div>
-        ${st.type === 'limit' ? `<div class="field"><label for="r-lp">Limit price ($)</label><input class="input num" id="r-lp" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(st.lp)}"><div class="hint">${st.side === 'buy' ? 'Buys only at this price or lower.' : 'Sells only at this price or higher.'} ${st.tif === 'gtc' ? 'Stays open until it fills or you cancel it.' : 'Cancels at the end of the day if it hasn\'t filled.'}</div></div>` : ''}
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><div class="seg" id="r-type"><button data-k="market" class="${st.type === 'market' ? 'on' : ''}">Market</button><button data-k="limit" class="${st.type === 'limit' ? 'on' : ''}">Limit</button></div>${st.type === 'limit' && !(st.ext && extOK()) ? `<div class="seg" id="r-tif"><button data-k="day" class="${st.tif === 'day' ? 'on' : ''}">Day</button><button data-k="gtc" class="${st.tif === 'gtc' ? 'on' : ''}">Good till canceled</button></div>` : ''}</div>
+        ${extOK() ? extRow(st) : ''}
+        ${st.type === 'limit' ? `<div class="field"><label for="r-lp">Limit price ($)</label><input class="input num" id="r-lp" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(st.lp)}"><div class="hint">${st.side === 'buy' ? 'Buys only at this price or lower.' : 'Sells only at this price or higher.'} ${st.ext && extOK() ? 'Can fill in any session today and cancels at 8:00 PM ET if it hasn\'t filled.' : st.tif === 'gtc' ? 'Stays open until it fills or you cancel it.' : 'Cancels at the end of the day if it hasn\'t filled.'}</div></div>` : ''}
         <div class="field"><label for="r-amt">${st.by === 'dollars' ? 'Amount in dollars' : 'Number of shares'}</label><input class="input num" id="r-amt" type="number" min="0" step="any" inputmode="decimal" value="${esc(st.amt)}"></div>
         <div class="est"><span>Estimate</span><b class="num" id="r-est">—</b></div><div class="hint" id="r-after" style="margin:-6px 0 14px"></div>
         ${washSlot(st.sym, st.side, st.acct === 'alpaca' ? 'alpaca' : st.acct ? 'snap:' + st.acct : null)}
@@ -291,8 +295,10 @@ function rTradeSheet(sym, side, acctId){
       q('r-chips').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; const k = b.dataset.k; st.chip = k;
         st.amt = quickAmount(k, { side: st.side, by: st.by, power: +A().bp || 0, price: st.type === 'limit' ? (parseFloat(st.lp) || px()) : px(), held: held(), whole: st.type === 'limit' }); draw(); };
       q('r-amt').oninput = () => { st.amt = q('r-amt').value; st.chip = null; upd(); };
-      q('r-type').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.k === st.type) return; st.type = b.dataset.k; if (st.type === 'limit'){ if (!st.lp) st.lp = px().toFixed(2); if (st.by === 'dollars'){ st.amt = convertAmount(st.amt, 'shares', parseFloat(st.lp), true); st.by = 'shares'; } if (st.side === 'buy') st.chip = null; } draw(); };
+      q('r-type').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.k === st.type) return; st.type = b.dataset.k; if (st.type === 'limit' && extOK() && Clock.ext().extended){ st.ext = true; st.tif = 'day'; } if (st.type === 'limit'){ if (!st.lp) st.lp = px().toFixed(2); if (st.by === 'dollars'){ st.amt = convertAmount(st.amt, 'shares', parseFloat(st.lp), true); st.by = 'shares'; } if (st.side === 'buy') st.chip = null; } draw(); };
       if (q('r-tif')) q('r-tif').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.tif = b.dataset.k; draw(); };
+      if (q('r-ext')) q('r-ext').onchange = () => { st.ext = q('r-ext').checked; if (st.ext) st.tif = 'day'; draw(); };
+      if (q('r-golimit')) q('r-golimit').onclick = () => { st.type = 'limit'; st.ext = true; st.tif = 'day'; if (!st.lp) st.lp = px().toFixed(2); if (st.by === 'dollars'){ st.amt = convertAmount(st.amt, 'shares', parseFloat(st.lp), true); st.by = 'shares'; } if (st.side === 'buy') st.chip = null; draw(); };
       if (q('r-lp')) q('r-lp').oninput = () => { st.lp = q('r-lp').value; upd(); };
       if (q('r-aud')) q('r-aud').onchange = () => { st.aud = q('r-aud').value; q('r-aud-h').textContent = audienceHint(st.aud); };
       q('r-rev').onclick = review; if (q('r-pro')) q('r-pro').onclick = () => { closeModal(); proSheet(() => rTradeSheet(st.sym, st.side, st.acct), 'linked'); }; upd();
@@ -301,22 +307,25 @@ function rTradeSheet(sym, side, acctId){
       const a = parseFloat(st.amt) || 0, p = px();
       st.step = 'review';
       root.innerHTML = `<header><h2>Review order</h2><button class="x" data-close aria-label="Close">×</button></header>
-        <div class="list">${[['Account', A().label], ['Order', (st.side === 'buy' ? 'Buy ' : 'Sell ') + st.sym + (st.type === 'limit' ? ` with a limit of ${usd(parseFloat(st.lp))} (${st.tif === 'gtc' ? 'good till canceled' : 'day'})` : ' at market')], st.side === 'sell' && st.chip === '1' ? ['Shares', 'All ' + shs(held())] : [st.by === 'dollars' ? 'Amount' : 'Shares', st.by === 'dollars' ? usd(a) : shs(a)], ['Latest price', usd(p)], ['Estimated ' + (st.by === 'dollars' ? 'shares' : (st.side === 'buy' ? 'cost' : 'proceeds')), st.by === 'dollars' ? shs(Math.floor(a / p * 1000) / 1000) : usd(a * p)]].map(([x, y]) => `<div class="row"><div class="grow muted">${x}</div><b class="num">${y}</b></div>`).join('')}</div>
-        <p class="hint" style="margin:14px 0">${A().alpaca ? `${term('market', 'Market orders')} fill at the next available price, which can differ from the estimate. Orders placed while the market is closed fill after it opens. ${disclose()}`
+        <div class="list">${[['Account', A().label], ['Order', (st.side === 'buy' ? 'Buy ' : 'Sell ') + st.sym + (st.type === 'limit' ? ` with a limit of ${usd(parseFloat(st.lp))} (${st.ext && extOK() ? 'day, extended hours' : st.tif === 'gtc' ? 'good till canceled' : 'day'})` : ' at market')], st.side === 'sell' && st.chip === '1' ? ['Shares', 'All ' + shs(held())] : [st.by === 'dollars' ? 'Amount' : 'Shares', st.by === 'dollars' ? usd(a) : shs(a)], ['Latest price', usd(p)], ['Estimated ' + (st.by === 'dollars' ? 'shares' : (st.side === 'buy' ? 'cost' : 'proceeds')), st.by === 'dollars' ? shs(Math.floor(a / p * 1000) / 1000) : usd(a * p)]].map(([x, y]) => `<div class="row"><div class="grow muted">${x}</div><b class="num">${y}</b></div>`).join('')}</div>
+        <p class="hint" style="margin:14px 0">${A().alpaca && st.type === 'limit' && st.ext && extOK() ? `This order can fill in pre-market, after hours or the overnight session, and cancels at 8:00 PM ET if it hasn't filled. ${esc(Store.disclosures && Store.disclosures.extHours || '')} ${disclose()}`
+          : A().alpaca ? `${term('market', 'Market orders')} fill at the next available price, which can differ from the estimate. Orders placed while the market is closed fill after it opens. ${disclose()}`
           : `${st.type === 'market' && !Clock.session().open ? '<b>The market is closed.</b> ' + esc(A().institution || 'Your brokerage') + ' may hold this order until the market opens, or reject it. ' : ''}${st.type === 'market' ? 'Market orders fill at the next available price, which can differ from the estimate. ' : ''}This order goes to your ${esc(A().institution || 'brokerage')} account, and its terms apply. Pocket isn't a broker-dealer.`}</p>
         <div id="r-offer"></div>
         <div style="display:flex;gap:10px"><button class="btn ghost" id="r-back">Back</button><button class="btn" id="r-place" style="flex:1">Place ${st.side} order</button></div>`;
       q('r-back').onclick = () => { st.step = 'edit'; draw(); };
       q('r-place').onclick = async () => {
         q('r-place').disabled = true;
-        try { const o = { sym: st.sym, side: st.side, audience: st.aud }; if (st.side === 'sell' && st.chip === '1') o.qty = held(); else if (st.by === 'dollars') o.notional = a; else o.qty = a; if (st.type === 'limit'){ o.type = 'limit'; o.limitPrice = parseFloat(st.lp); o.tif = st.tif; }
+        try { const o = { sym: st.sym, side: st.side, audience: st.aud }; if (st.side === 'sell' && st.chip === '1') o.qty = held(); else if (st.by === 'dollars') o.notional = a; else o.qty = a; if (st.type === 'limit'){ o.type = 'limit'; o.limitPrice = parseFloat(st.lp); o.tif = st.tif; if (st.ext && extOK() && A().alpaca){ o.ext = true; o.tif = 'day'; } }
           const acc = A(); rememberTradeAccount(acc.id);
+          if (acc.alpaca && o.ext && !(ui.rsess && ui.rsess.accepted)){ q('r-place').disabled = false; return extAckSheet(() => rTradeSheetResume(st)); }
           if (acc.alpaca){ await Store.real.order(o); closeModal(); toast(`Order sent: ${st.side === 'buy' ? 'buy' : 'sell'} ${st.by === 'dollars' ? usd(a) + ' of' : shs(a)} ${st.sym}. We'll tell you when it fills.`); loadReal(); return; }
           const r = await Store.real.linkOrder(Object.assign({ accountId: acc.snapId, price: px() }, o)); closeModal();
           toast(r.order.status === 'filled' ? `Filled in ${r.order.label || 'your brokerage'}: ${st.side === 'buy' ? 'bought' : 'sold'} ${st.sym}.` : `Order sent to ${r.order.label || 'your brokerage'}. We'll tell you when it fills.`, { ms: 6000 });
           setTimeout(() => loadLinked(true), 1500);
         } catch(e){ q('r-place').disabled = false;
           if (e.code === 'pro'){ closeModal(); return proSheet(() => rTradeSheet(st.sym, st.side, st.acct), 'linked'); }
+          if (e.code === 'ext_ack'){ return extAckSheet(() => rTradeSheetResume(st)); }
           if (e.code === 'notional'){ const acc = A(); if (ui.linked) ui.linked.connections.forEach(c => { if (c.accounts.some(x => 'snap:' + x.id === acc.id)) c.noNotional = true; });
             const n = e.shares || 0; q('r-offer').innerHTML = `<div class="banner" style="margin-bottom:12px">${esc(e.message)} ${n >= 1 ? `<div style="margin-top:8px"><button class="btn sm" id="r-whole">Use ${n} whole share${n === 1 ? '' : 's'} (about ${usd(n * (e.price || px()))})</button></div>` : '<div style="margin-top:6px">That amount is less than one share.</div>'}</div>`;
             const w = q('r-whole'); if (w) w.onclick = () => { st.by = 'shares'; st.amt = String(n); st.chip = null; review(); }; return; }
@@ -327,6 +336,24 @@ function rTradeSheet(sym, side, acctId){
     root.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeModal(); });
   });
 }
+
+/* Item 219: the extended-hours row on the order screen, the one-time risk sheet, and reopening the order after it. */
+function extRow(st){
+  const X = Clock.ext(), now = X.extended ? `It's the ${X.label.toLowerCase()} now, until ${X.until}.` : X.key === 'regular' ? 'The market is open now.' : 'Trading is closed right now. Your order waits for the next session.';
+  if (st.type !== 'limit') return X.extended ? `<div class="banner" style="margin:0 0 12px;font-size:14px"><div style="flex:1">It's the ${esc(X.label.toLowerCase())}. Market orders wait for the 9:30 AM ET open. To trade now, use a limit order with extended hours.</div><button class="btn sm" id="r-golimit">Use a limit order</button></div>` : '';
+  return `<label class="row" style="cursor:pointer;margin:0 0 12px;border:1px solid var(--line);border-radius:12px"><div class="grow"><b>Extended hours</b>${earlyTag('extHours')}<div class="small muted">Lets this order fill in pre-market, after hours and the overnight session, 23 hours a day on weekdays. ${esc(now)}</div></div><input type="checkbox" id="r-ext" ${st.ext ? 'checked' : ''} style="width:22px;height:22px" aria-label="Extended hours"></label>`;
+}
+function extAckSheet(then){
+  openModal(`<header><h2>Before you trade outside regular hours</h2><button class="x" data-close aria-label="Close">×</button></header>
+    <p style="margin-top:0">${esc((Store.disclosures && Store.disclosures.extHours) || 'Trading outside regular hours carries extra risks.')}</p>
+    <ul class="small" style="margin:0 0 12px;padding-left:20px;line-height:1.6"><li>Only limit orders, and they last for the day: unfilled orders cancel at 8:00 PM ET.</li><li>Prices can differ a lot from the regular session, and from the price you see.</li><li>Some stocks don't trade overnight, and any stock can be paused.</li><li>Copied and group trades stay in regular market hours.</li></ul>
+    <p class="small muted">Your account is held at Alpaca Securities LLC, member FINRA/SIPC, and Alpaca's extended-hours and overnight trading risk disclosure applies. ${extLink('https://files.alpaca.markets/disclosures/library/ExtHrsOvernightRisk.pdf', 'Read Alpaca\'s extended-hours and overnight risk disclosure', '')}</p>
+    <div style="display:flex;gap:10px"><button class="btn ghost" data-close>Not now</button><button class="btn" id="ea-ok" style="flex:1">I understand</button></div>`, sh => {
+    sh.querySelector('#ea-ok').onclick = async () => { const b = sh.querySelector('#ea-ok'); b.disabled = true;
+      try { await Store.real.extAck(); ui.rsess = Object.assign(ui.rsess || {}, { accepted: true }); closeModal(); then(); } catch (e){ b.disabled = false; errToast(e); } };
+  });
+}
+function rTradeSheetResume(st){ rTradeSheet(st.sym, st.side, st.acct); toast('Thanks. Set your order again and tap Review.'); }
 
 function rTransferSheet(dir){
   const R = ui.real, inst = R.instant || {}, out = dir === 'out';

@@ -73,7 +73,24 @@ const Clock = (() => {
     return { open, closeAt: open ? now + (960 - e.mins) * 60000 : null, label: open ? 'Market open' : 'Market closed', demo:false };
   }
   function canFillNow(now = Date.now()){ const s = session(now); return s.open && s.closeAt - now > 5 * 60000; }
-  return { mode: () => current, _set: m => { current = m || 'live'; }, session, canFillNow };
+  /* Item 219: the 23/5 sessions, matching server/sessions.js (NYSE holidays and early closes 2026-2028). */
+  const HOL = new Set(['2026-01-01','2026-01-19','2026-02-16','2026-04-03','2026-05-25','2026-06-19','2026-07-03','2026-09-07','2026-11-26','2026-12-25','2027-01-01','2027-01-18','2027-02-15','2027-03-26','2027-05-31','2027-06-18','2027-07-05','2027-09-06','2027-11-25','2027-12-24','2028-01-17','2028-02-21','2028-04-14','2028-05-29','2028-06-19','2028-07-04','2028-09-04','2028-11-23','2028-12-25']);
+  const EARLY = new Set(['2026-11-27','2026-12-24','2027-11-26','2028-07-03','2028-11-24']);
+  const EXT_LABEL = { overnight:'Overnight session', pre:'Pre-market', regular:'Market open', after:'After hours', closed:'Market closed' };
+  const EXT_UNTIL = { overnight:'4:00 AM ET', pre:'9:30 AM ET', after:'8:00 PM ET' };
+  function ext(now = Date.now()){
+    const f = new Intl.DateTimeFormat('en-US', { timeZone:'America/New_York', hourCycle:'h23', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' });
+    const o = {}; for (const p of f.formatToParts(new Date(now))) o[p.type] = p.value;
+    const date = `${o.year}-${o.month}-${o.day}`, m = (+o.hour % 24) * 60 + (+o.minute);
+    const wd = d => new Date(d + 'T12:00:00Z').getUTCDay(), trading = d => wd(d) >= 1 && wd(d) <= 5 && !HOL.has(d);
+    const next = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+    const out = key => ({ key, label: EXT_LABEL[key], extended: ['overnight','pre','after'].includes(key), until: key === 'after' && EARLY.has(date) ? '5:00 PM ET' : EXT_UNTIL[key] || '' });
+    if (trading(date)){ const early = EARLY.has(date), close = early ? 780 : 960, afterEnd = early ? 1020 : 1200;
+      if (m < 240) return out('overnight'); if (m < 570) return out('pre'); if (m < close) return out('regular'); if (m < afterEnd) return out('after'); if (m < 1200) return out('closed'); }
+    else if (m < 1200) return out('closed');
+    return trading(next(date)) ? out('overnight') : out('closed');
+  }
+  return { mode: () => current, _set: m => { current = m || 'live'; }, session, canFillNow, ext };
 })();
 
 
@@ -347,6 +364,7 @@ const Store = (() => {
       bank: o => http('POST', '/api/real/bank', o), unbank: id => http('POST', '/api/real/bank/remove', { id }),
       transfer: (direction, amount, code) => http('POST', '/api/real/transfer', { direction, amount, code }),
       order: o => http('POST', '/api/real/order', o), cancel: id => http('POST', '/api/real/cancel', { id }),
+      session: () => http('GET', '/api/real/session'), extAck: () => http('POST', '/api/real/ext-ack'),
       connect: () => http('POST', '/api/real/connect/start'), event: step => http('POST', '/api/real/connect/event', { step }), disconnect: () => http('POST', '/api/real/disconnect'),
       docs: () => http('GET', '/api/real/documents'), quotes: syms => http('GET', '/api/real/quotes?symbols=' + encodeURIComponent(syms.join(',')))
     },

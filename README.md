@@ -360,3 +360,13 @@ Every screen, email, page and document follows this list. New features use these
 | copy request, group, club, Lead Trader | As in the app | |
 
 Never: "deposit with Pocket", "invest with us", "insured", "safe" or "protected" about money or SIPC, "free trading" without "regulatory and other fees may apply". The Alpaca Connect screen keeps the exact wording Alpaca reviewed.
+
+## #219: 23/5 trading (extended hours and overnight)
+
+- Sessions (ET, Sunday 8 PM to Friday 8 PM): overnight 8 PM to 4 AM, pre-market 4 to 9:30 AM, regular 9:30 AM to 4 PM, after hours 4 to 8 PM. No overnight session before a weekend day or market holiday; early-close days end regular trading at 1 PM and after hours at 5 PM. Rules live in `server/sessions.js` and `Clock.ext` in `99-core.js` (NYSE holidays 2026 to 2028; add the next years when NYSE publishes them).
+- Members turn on **Extended hours** on a limit order in their own Alpaca account. The server sends `extended_hours: true`, day only (Alpaca accepts limit, day orders outside regular hours). Overnight orders check the asset's `overnight_tradable` and `overnight_halted`.
+- The first extended order shows a risk sheet with Alpaca's Extended Hours & Overnight Trading Risk Disclosure; acceptance is saved in `ext_hours_ack`.
+- Copied, group and auto-invest trades stay in regular hours. Linked brokerages (SnapTrade) aren't included yet.
+- Feature switch `extHours`, Off by default, with Pro early access. Disclosure text `extHours` in the central disclosures. On the real site the header shows Pre-market, After hours or Overnight when the switch is on.
+- Sandbox only: `POST /api/admin/test-session {key}` pins the session for tests.
+- Tests: `unit219.js`, `apib219.py`, `uib219.py`.

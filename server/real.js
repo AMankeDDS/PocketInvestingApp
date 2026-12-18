@@ -8,6 +8,8 @@ const Market = require('./market');
 const totp = require('./totp');
 const qrcode = require('qrcode');
 const crypto = require('crypto');
+const sessions = require('./sessions');
+const features = require('./features');
 
 const OPEN_ORDER = ['new','accepted','pending_new','partially_filled','accepted_for_bidding','held','pending_cancel','pending_replace','calculated','done_for_day'];
 const DONE_TRANSFER = ['COMPLETE','RETURNED','CANCELED','REJECTED'];
@@ -21,6 +23,9 @@ async function migrate(q){
   await q(`CREATE INDEX IF NOT EXISTS real_orders_user ON real_orders (user_id, created_at DESC)`);
   await q(`ALTER TABLE real_orders ADD COLUMN IF NOT EXISTS order_type text, ADD COLUMN IF NOT EXISTS limit_price numeric, ADD COLUMN IF NOT EXISTS tif text`);
   await q(`ALTER TABLE real_orders ADD COLUMN IF NOT EXISTS audience text`); /* item 216: who sees the post about this trade */
+  /* Item 219: extended-hours and overnight orders, and when each member accepted the risk disclosure */
+  await q(`ALTER TABLE real_orders ADD COLUMN IF NOT EXISTS ext boolean NOT NULL DEFAULT false`);
+  await q(`CREATE TABLE IF NOT EXISTS ext_hours_ack (user_id text PRIMARY KEY, accepted_at timestamptz NOT NULL DEFAULT now())`);
   await q(`CREATE TABLE IF NOT EXISTS real_transfers (id text PRIMARY KEY, user_id text NOT NULL, direction text NOT NULL, amount numeric NOT NULL, status text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`);
   await q(`CREATE TABLE IF NOT EXISTS instant_credits (id text PRIMARY KEY, user_id text NOT NULL, transfer_id text NOT NULL, journal_id text, amount numeric NOT NULL, status text NOT NULL, repay_journal_id text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`);
   /* Alpaca Connect: the member's own token (encrypted with APP_SECRET), what it allows, and one-time sign-in states */
@@ -111,7 +116,7 @@ function mount(app, d){
     return { u, a };
   }
   async function outstanding(userId){ return Number((await q(`SELECT coalesce(sum(amount), 0) AS s FROM instant_credits WHERE user_id = $1 AND status = 'outstanding'`, [userId])).rows[0].s); }
-  const orderView = o => ({ type: o.order_type || 'market', limitPrice: o.limit_price == null ? null : Number(o.limit_price), tif: o.tif || 'day', id: o.id, sym: o.sym, side: o.side, qty: o.qty == null ? null : Number(o.qty), notional: o.notional == null ? null : Number(o.notional), status: o.status, filledQty: o.filled_qty == null ? 0 : Number(o.filled_qty),
+  const orderView = o => ({ type: o.order_type || 'market', limitPrice: o.limit_price == null ? null : Number(o.limit_price), tif: o.tif || 'day', ext: !!o.ext, id: o.id, sym: o.sym, side: o.side, qty: o.qty == null ? null : Number(o.qty), notional: o.notional == null ? null : Number(o.notional), status: o.status, filledQty: o.filled_qty == null ? 0 : Number(o.filled_qty),
     filledPrice: o.filled_avg_price == null ? null : Number(o.filled_avg_price), source: o.source, message: o.message, createdAt: o.created_at, updatedAt: o.updated_at });
 
   async function instantInfo(userId, pid, a){
@@ -363,15 +368,34 @@ function mount(app, d){
     if (qty != null && !(qty > 0)) return bad(res, 'Enter a number of shares above zero.');
     if (notional != null && !(notional >= 1)) return bad(res, 'The minimum order is $1.');
     const est = notional != null ? notional : qty * (await priceOf(sym));
-    const limit = req.body.type === 'limit', lp = limit ? Math.round(Number(req.body.limitPrice) * 100) / 100 : null, tif = limit && req.body.tif === 'gtc' ? 'gtc' : 'day';
+    const limit = req.body.type === 'limit', lp = limit ? Math.round(Number(req.body.limitPrice) * 100) / 100 : null;
+    /* Item 219: extended hours (pre-market, after hours and overnight) for orders the member places in their own account.
+       Alpaca takes limit orders for the day only. Copied, group and auto-invest orders always stay in regular hours. */
+    const ext = !!req.body.ext;
+    if (ext){
+      const st = features.stateOf('extHours');
+      if (st === false) return bad(res, 'Extended-hours trading is switched off on Pocket right now.');
+      if (st === 'pro' && !(d.isPro && await d.isPro('u_' + x.u.id))) return bad(res, 'Extended-hours trading is in early access for Pro members.');
+      if (!['personal', undefined, ''].includes(req.body.source)) return bad(res, 'Copied and group trades are placed in regular market hours.');
+      if (!limit) return bad(res, 'Extended-hours orders must be limit orders. Choose Limit and set a price.');
+      if (req.body.tif === 'gtc') return bad(res, 'Extended-hours orders last for the day. Choose Day.');
+      if (!(await q('SELECT 1 FROM ext_hours_ack WHERE user_id = $1', [x.u.id])).rows.length) return res.status(400).json({ error: 'Please read and accept the extended-hours risks first.', code: 'ext_ack' });
+      if ((await sessionNow()).key === 'overnight'){
+        const a = await assetInfo(sym);
+        if (a && a.overnight_tradable === false) return bad(res, `${sym} doesn't trade in the overnight session. You can trade it from 4:00 AM ET in the pre-market.`);
+        if (a && a.overnight_halted) return bad(res, `${sym} is paused for the overnight session. You can trade it from 4:00 AM ET in the pre-market.`);
+      }
+    }
+    const tif = limit && !ext && req.body.tif === 'gtc' ? 'gtc' : 'day';
     if (limit){ if (qty == null) return bad(res, 'Limit orders are placed in shares. Switch to Shares to set a limit price.'); if (!(lp > 0)) return bad(res, 'Enter a limit price.');
       if (tif === 'gtc' && Math.abs(qty - Math.round(qty)) > 1e-9) return bad(res, 'Good till canceled orders need whole shares. Use Day for fractional shares.'); }
     if ((limit ? qty * lp : est) > config.maxOrderUsd) return bad(res, `Orders are limited to $${config.maxOrderUsd.toLocaleString('en-US')} during the beta.`);
     const id = newId();
     const o = limit ? { symbol: sym, side, type: 'limit', limit_price: lp.toFixed(2), time_in_force: tif, client_order_id: id } : { symbol: sym, side, type: 'market', time_in_force: 'day', client_order_id: id };
     if (qty != null) o.qty = String(qty); else o.notional = notional.toFixed(2);
+    if (ext) o.extended_hours = true;
     await q('INSERT INTO real_orders (id, user_id, sym, side, qty, notional, status, source, ref) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [id, x.u.id, sym, side, qty, notional, 'sending', String(req.body.source || 'personal').slice(0, 20), req.body.ref ? String(req.body.ref).slice(0, 60) : null]);
-    if (limit) await q('UPDATE real_orders SET order_type = $2, limit_price = $3, tif = $4 WHERE id = $1', [id, 'limit', lp, tif]);
+    if (limit) await q('UPDATE real_orders SET order_type = $2, limit_price = $3, tif = $4, ext = $5 WHERE id = $1', [id, 'limit', lp, tif, ext]);
     if (['public', 'followers', 'private'].includes(req.body.audience)) await q('UPDATE real_orders SET audience = $2 WHERE id = $1', [id, req.body.audience]);
     try {
       const r = await alpaca.createOrder(x.a.alpaca_id, o);
@@ -386,6 +410,34 @@ function mount(app, d){
     q(`INSERT INTO trade_prefs (user_id, last_acct) VALUES ($1, 'alpaca') ON CONFLICT (user_id) DO UPDATE SET last_acct = 'alpaca', updated_at = now()`, [x.u.id]).catch(() => {});
     ok(res, { order: orderView(row) });
   }));
+  /* Item 219: the current session (a sandbox-only admin override lets tests pick one), asset details for the
+     overnight check (cached 30 minutes), and the member's acceptance of the extended-hours risks. */
+  async function sessionNow(){
+    if (config.alpaca.env === 'sandbox'){ const t = await getSetting('testSession', null); if (t && sessions.LABEL[t]) return { key: t, label: sessions.LABEL[t], extended: ['overnight', 'pre', 'after'].includes(t), open: t === 'regular' }; }
+    return sessions.session();
+  }
+  const assetCache = new Map();
+  async function assetInfo(sym){
+    const c = assetCache.get(sym); if (c && Date.now() - c.t < 30 * 60000) return c.a;
+    try { const a = await alpaca.asset(sym); assetCache.set(sym, { a, t: Date.now() }); return a; } catch (e){ return null; }
+  }
+  app.get('/api/real/session', wrap(async (req, res) => {
+    const u = await needUser(req, res); if (!u) return;
+    const s = await sessionNow();
+    ok(res, Object.assign({}, s, { state: features.stateOf('extHours'), accepted: !!(await q('SELECT 1 FROM ext_hours_ack WHERE user_id = $1', [u.id])).rows.length }));
+  }));
+  app.post('/api/real/ext-ack', wrap(async (req, res) => {
+    const u = await needUser(req, res); if (!u) return;
+    await q('INSERT INTO ext_hours_ack (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [u.id]);
+    ok(res, { accepted: true });
+  }));
+  app.post('/api/admin/test-session', wrap(async (req, res) => {
+    if (config.alpaca.env !== 'sandbox') return bad(res, 'Only available on the test brokerage.', 404);
+    if (!(await needAdmin(req, res))) return;
+    const k = req.body.key ? String(req.body.key) : null; if (k && !sessions.LABEL[k]) return bad(res, 'Unknown session.');
+    await setSetting('testSession', k); assetCache.clear(); ok(res, { key: k });
+  }));
+
   app.post('/api/real/cancel', wrap(async (req, res) => {
     const x = await needActive(req, res); if (!x) return;
     const o = (await q('SELECT * FROM real_orders WHERE id = $1 AND user_id = $2', [String(req.body.id || ''), x.u.id])).rows[0];

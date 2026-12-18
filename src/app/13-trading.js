@@ -49,7 +49,7 @@ function copyOnceSheet(o){
 }
 
 function orderRow(o, open){
-  const what = `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.notional != null ? usd(o.notional) + ' of' : shs(o.qty)} ${esc(o.sym)}${o.type === 'limit' && o.limitPrice ? ` · limit ${usd(o.limitPrice)}${o.tif === 'gtc' ? ', good till canceled' : ''}` : ''}`;
+  const what = `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.notional != null ? usd(o.notional) + ' of' : shs(o.qty)} ${esc(o.sym)}${o.type === 'limit' && o.limitPrice ? ` · limit ${usd(o.limitPrice)}${o.tif === 'gtc' ? ', good till canceled' : ''}${o.ext ? ', extended hours' : ''}` : ''}`;
   const fill = o.filledQty ? `${shs(o.filledQty)} shares at ${usd(o.filledPrice)}` : '';
   return `<div class="row"><div class="grow"><b>${what}</b><div class="small muted">${esc(RSTATUS[o.status] || o.status)}${fill ? ', ' + fill : ''}${o.message ? ', ' + esc(o.message) : ''}</div></div>${open && o.status !== 'pending_cancel' && o.status !== 'sending' ? `<button class="btn sm ghost" data-act="rcancel" data-id="${esc(o.id)}">Cancel</button>` : `<span class="small muted">${new Date(o.createdAt).toLocaleDateString('en-US', { month:'short', day:'numeric' })}</span>`}</div>`;
 }

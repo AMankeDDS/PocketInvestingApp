@@ -21,6 +21,8 @@ const FEATURES = [
   { key: 'moneyTools', label: 'Money tools', hint: 'Analysis across accounts, dividend income, tax lots and gains, wash-sale warnings.', early: true },
   /* Batch 6 */
   { key: 'autoInvest', label: 'Auto-invest and rebalancing', hint: 'Scheduled buys and target-mix rebalancing that place orders for members. Off until the lawyer review is done; turn on to test.', early: true, dflt: false },
+  /* Item 219 */
+  { key: 'extHours', label: 'Extended hours and overnight trading', hint: 'Limit orders in pre-market, after hours and the overnight session (23/5) in a member\'s own Alpaca account. Copied and group trades stay in regular hours.', early: true, dflt: false },
   { key: 'predictions', label: 'Predictions', hint: 'Members post price calls that Pocket scores.', early: true },
   { key: 'household', label: 'Household view', hint: 'Two members see their accounts together.', early: true },
   { key: 'vault', label: 'Group document vault', hint: 'Folders and files for each group, and draft templates.', early: true },
@@ -34,6 +36,7 @@ const DISCLOSURES = {
   practice: { label: 'Practice money', text: "Practice results don't reflect real trading." },
   notBroker: { label: 'Not a broker', text: 'Pocket Investing, Inc. is not a broker-dealer. Trades in linked accounts are placed with, and held by, your brokerage.' },
   linkedTrading: { label: 'Linked accounts', text: 'Which accounts can trade depends on your brokerage. Some brokerages only allow viewing.' },
+  extHours: { label: 'Extended hours', text: 'Trading outside regular hours carries extra risks: fewer buyers and sellers, wider gaps between bid and ask prices, and bigger price swings. Your order may fill only partly, or not at all.' },
   billing: { label: 'Paid plans', text: 'Cancel any time from Profile. Your plan stays on until the end of the period you paid for.' }
 };
 const RETENTION = { notifDays: 400, contentYears: 3 };

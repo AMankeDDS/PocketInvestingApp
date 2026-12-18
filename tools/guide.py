@@ -29,7 +29,8 @@ FEATURE_AREAS = [
     ('Your own brokerage account', 'Open or connect an account with one of our brokerage partners, in your name. Today that is Alpaca Securities LLC, member FINRA/SIPC. Deposits, withdrawals, statements and tax documents.', F + EA),
     ('Link your other brokerages', 'See accounts at other brokerages next to your account, with balances and holdings refreshed for you. Read-only unless you turn on trading.', F + EA),
     ('Trade in linked accounts', 'Place orders in a linked account from Pocket, where the brokerage allows it.', P + EA),
-    ('Stocks and ETFs', 'Market and limit orders, fractional shares by dollar amount, and extended-hours trading where offered.', F),
+    ('Stocks and ETFs', 'Market and limit orders, and fractional shares by dollar amount.', F),
+    ('Trade 23/5', 'Extended hours and the overnight session: limit orders in your account from Sunday 8:00 PM to Friday 8:00 PM ET. Copied and group trades stay in regular hours.', F + EA),
     ('Pocket Practice', 'A practice-money version of Pocket to learn the app, test ideas and join leagues, with nothing at risk.', F),
     ('Watchlist, price alerts and news', 'Follow stocks, get an alert when a price crosses a level, and see news on what you own.', F),
     ('Portfolio check', 'Concentration, fund fees, overlapping funds and dividends, in about 30 seconds.', F),
@@ -113,7 +114,10 @@ HELP_TOPICS = [
 <h2>Statements and tax documents</h2><p>Monthly statements and tax documents for your account are in Portfolio, under Brokerage statements and tax documents.</p>'''),
  ('trading', 'Trading', 'Buy and sell, order types, alerts, and the portfolio check.', '''
 <h2>Place an order</h2><ol class="steps2"><li>Open a stock or ETF and tap <i>Buy</i> or <i>Sell</i>.</li><li>Choose dollars or shares, and a market or limit order. Fractional shares are available by dollar amount for many stocks.</li><li>Pick the account if you have more than one, review, and confirm.</li></ol>
-<p>Market orders fill at the next available price, which can differ from the price you saw. Extended-hours orders carry extra risk; see <a href="/site/disclosures.html">Disclosures</a>.</p>
+<p>Market orders fill at the next available price, which can differ from the price you saw.</p>
+<h2>Trade 23/5: extended hours and overnight</h2><p>In your account you can trade 23 hours a day on weekdays, from Sunday 8:00 PM to Friday 8:00 PM ET:</p>
+<ul><li><b>Overnight session:</b> 8:00 PM to 4:00 AM ET</li><li><b>Pre-market:</b> 4:00 AM to 9:30 AM ET</li><li><b>Regular market:</b> 9:30 AM to 4:00 PM ET</li><li><b>After hours:</b> 4:00 PM to 8:00 PM ET</li></ul>
+<p>Outside regular hours, choose <i>Limit</i> and turn on <i>Extended hours</i>. These orders last for the day and cancel at 8:00 PM ET if they haven't filled. Some stocks don't trade overnight, and there's no overnight session before a market holiday. The first time, Pocket shows the risks and asks you to confirm. Copied and group trades always stay in regular market hours. Extended-hours trading carries extra risk; see <a href="/site/disclosures.html">Disclosures</a>.</p>
 <h2>Watchlist and alerts</h2><p>Tap <i>Watch</i> on a stock to follow it, and <i>Set alert</i> to be told when the price crosses a level.</p>
 <h2>Portfolio check</h2><p>From Portfolio, run the free check: how concentrated you are, what your funds charge, which funds overlap, and your dividend income. It's information, not a recommendation.</p>
 <h2>Goals</h2><p>Set a goal on Home, like $10,000 by 2028, and Pocket shows your progress and what you'd need to put in each month.</p>'''),
